@@ -1084,13 +1084,13 @@ export default function SessionRoomPage() {
         </span>
       </div>
 
-      {/* Level-1 QA Privacy & Quality Notice + Report Confirmation */}
+      {/* QA Notice & Report Confirmation */}
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-800/15 bg-emerald-50/70 px-4 py-2 text-[11px] font-medium text-emerald-950">
         <span className="inline-flex items-center gap-1.5">
           <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-emerald-800" />
           {locale === 'ar'
-            ? 'لضبط الجودة: يتابع النظام الالتزام بالمواعيد والملاحظات فقط (بدون أي تسجيل صوتي أو مرئي).'
-            : 'Quality Assurance: The platform tracks punctuality and written notes only (no audio or video recording).'}
+            ? 'لضبط الجودة وتحسين التجربة: تتابع المنصة جودة الجلسات والالتزام بالمواعيد والملاحظات.'
+            : 'Quality Assurance: The platform monitors session quality, punctuality, and teacher feedback.'}
         </span>
         {reportSubmittedMsg && (
           <span

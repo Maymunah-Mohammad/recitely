@@ -515,13 +515,13 @@ export default function AdminDashboardPage() {
                   <div>
                     <p className="font-bold">
                       {locale === 'ar'
-                        ? 'مراقبة الجودة — المستوى الأول (بيانات والتزام وملاحظات دون تسجيل صوت/فيديو)'
-                        : 'Level-1 Quality Monitoring (Data, Punctuality & Text Audit — No Audio/Video Recording)'}
+                        ? 'نظام مراقبة وضبط جودة الجلسات'
+                        : 'Session Quality Assurance Monitoring'}
                     </p>
                     <p className="mt-0.5 text-[11px] text-stone-700">
                       {locale === 'ar'
                         ? 'يرصد النظام تلقائياً التأخر، الجلسات المنتهية قبل وقتها، التقييمات المنخفضة، والبلاغات الواردة مع إمكانية فحص سجل الملاحظات والدردشة النصية.'
-                        : 'Automatically flags late joins, short sessions, low ratings, and participant reports with text-only session audit.'}
+                        : 'Automatically flags late joins, short sessions, low ratings, and participant reports with session audit.'}
                     </p>
                   </div>
                 </div>
@@ -1629,8 +1629,8 @@ export default function AdminDashboardPage() {
 
             <p className="mt-4 text-[11px] text-stone-500">
               {locale === 'ar'
-                ? 'خصوصية الجلسات محفوظة: الفحص يشمل المواعيد والملاحظات والنصوص فقط دون أي تسجيل صوتي أو مرئي.'
-                : 'Privacy preserved: Audit includes timing, notes, and text chat only — no audio or video recordings.'}
+                ? 'يشمل فحص السجل: المواعيد، المدة الفعلية، ملاحظات الآيات، وسجل المحادثة النصية.'
+                : 'Audit includes timing, actual duration, Ayah notes, and text chat log.'}
             </p>
           </div>
         </div>
