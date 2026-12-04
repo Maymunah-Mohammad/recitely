@@ -57,6 +57,7 @@ export function serializeTeacherProfile(
     yearsExperience: number;
     hasIjazah: boolean;
     ijazahDetails: string | null;
+    ijazahCertName?: string | null;
     riwayatJson: string;
     specialtiesJson: string;
     spokenLanguagesJson: string;
@@ -89,6 +90,7 @@ export function serializeTeacherProfile(
     yearsExperience: profile.yearsExperience,
     hasIjazah: profile.hasIjazah,
     ijazahDetails: profile.ijazahDetails,
+    ijazahCertName: profile.ijazahCertName ?? null,
     riwayat: parseJsonArray<RiwayahCode>(profile.riwayatJson, ['HAFS']),
     specialties: parseJsonArray<SpecialtyCode>(profile.specialtiesJson, ['TILAWAH_CORRECTION']),
     spokenLanguages,

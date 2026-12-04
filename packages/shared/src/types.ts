@@ -9,7 +9,10 @@ export type RiwayahCode =
   | 'SHUBAH'
   | 'DURI'
   | 'SUSI'
-  | 'KHALAF';
+  | 'KHALAF'
+  | 'KHALLAD'
+  | 'BAZZI'
+  | 'QUNBUL';
 
 export type SpecialtyCode =
   | 'TILAWAH_CORRECTION'
@@ -137,6 +140,7 @@ export interface TeacherProfileDTO {
   yearsExperience: number;
   hasIjazah: boolean;
   ijazahDetails: string | null;
+  ijazahCertName?: string | null;
   riwayat: RiwayahCode[];
   specialties: SpecialtyCode[];
   spokenLanguages: LanguageCode[];
@@ -286,6 +290,8 @@ export interface AdminTeacherItemDTO {
   gender: Gender;
   country: string;
   hasIjazah: boolean;
+  ijazahCertName: string | null;
+  ijazahCertData: string | null;
   isVerified: boolean;
   isOnline: boolean;
   isInActiveSession: boolean;

@@ -2,8 +2,9 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { BookOpen, CheckCircle2, Sparkles } from 'lucide-react';
+import { BookOpen, CheckCircle2, FileText, Sparkles, Upload, X } from 'lucide-react';
 import {
+  COUNTRIES_LIST,
   createRecitlyClient,
   LANGUAGES_LIST,
   RIWAYAT_LIST,
@@ -62,10 +63,12 @@ function AuthFormInner() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [gender, setGender] = useState<Gender>('MALE');
-  const [country, setCountry] = useState('السعودية');
-  const [hasIjazah, setHasIjazah] = useState(true);
+  const [gender, setGender] = useState<Gender | ''>('');
+  const [country, setCountry] = useState('');
+  const [hasIjazah, setHasIjazah] = useState(false);
   const [ijazahDetails, setIjazahDetails] = useState('');
+  const [ijazahCertName, setIjazahCertName] = useState<string | null>(null);
+  const [ijazahCertData, setIjazahCertData] = useState<string | null>(null);
   const [riwayat, setRiwayat] = useState<RiwayahCode[]>(['HAFS']);
   const [specialties, setSpecialties] = useState<SpecialtyCode[]>([
     'TILAWAH_CORRECTION',
@@ -130,7 +133,7 @@ function AuthFormInner() {
           if (needsOnboarding || res.user.onboardingCompleted === false) {
             setOnboardingUser(res.user);
             setRole(res.user.role === 'TEACHER' ? 'TEACHER' : 'STUDENT');
-            setGender(res.user.gender || 'MALE');
+            setGender('');
             setStudentLanguages(
               res.user.spokenLanguages?.length ? res.user.spokenLanguages : [locale],
             );
@@ -159,6 +162,29 @@ function AuthFormInner() {
     }
   };
 
+  const handleIjazahFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setError(
+        locale === 'ar'
+          ? 'حجم ملف شهادة الإجازة يجب ألا يتجاوز 5 ميجابايت.'
+          : 'Ijazah certificate file must be 5MB or smaller.',
+      );
+      e.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setIjazahCertName(file.name);
+        setIjazahCertData(reader.result);
+        setError(null);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleGoogleSignIn = () => {
     setError(null);
     setInfoNotice(null);
@@ -183,6 +209,25 @@ function AuthFormInner() {
   const handleCompleteOnboarding = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (!gender) {
+      setError(locale === 'ar' ? 'الرجاء تحديد الحالة.' : 'Please select your status.');
+      return;
+    }
+
+    if (role === 'TEACHER' && !country) {
+      setError(locale === 'ar' ? 'الرجاء اختيار الدولة.' : 'Please select your country.');
+      return;
+    }
+
+    if (role === 'TEACHER' && hasIjazah && !ijazahCertData) {
+      setError(
+        locale === 'ar'
+          ? 'يجب إرفاق شهادة الإجازة عند اختيار «معلم مجاز».'
+          : 'Please attach your Ijazah certificate when selecting Ijazah Certified.',
+      );
+      return;
+    }
 
     if (role === 'TEACHER' && teacherAcceptedLanguages.length === 0) {
       setError(
@@ -213,6 +258,8 @@ function AuthFormInner() {
               country,
               hasIjazah,
               ijazahDetails: ijazahDetails || undefined,
+              ijazahCertName: hasIjazah ? ijazahCertName || undefined : undefined,
+              ijazahCertData: hasIjazah ? ijazahCertData || undefined : undefined,
               riwayat,
               specialties,
             }
@@ -231,6 +278,25 @@ function AuthFormInner() {
     e.preventDefault();
     setError(null);
     setInfoNotice(null);
+
+    if (mode === 'register' && !gender) {
+      setError(locale === 'ar' ? 'الرجاء تحديد الحالة.' : 'Please select your status.');
+      return;
+    }
+
+    if (mode === 'register' && role === 'TEACHER' && !country) {
+      setError(locale === 'ar' ? 'الرجاء اختيار الدولة.' : 'Please select your country.');
+      return;
+    }
+
+    if (mode === 'register' && role === 'TEACHER' && hasIjazah && !ijazahCertData) {
+      setError(
+        locale === 'ar'
+          ? 'يجب إرفاق شهادة الإجازة عند اختيار «معلم مجاز».'
+          : 'Please attach your Ijazah certificate when selecting Ijazah Certified.',
+      );
+      return;
+    }
 
     if (mode === 'register' && role === 'TEACHER' && teacherAcceptedLanguages.length === 0) {
       setError(
@@ -270,6 +336,8 @@ function AuthFormInner() {
                 country,
                 hasIjazah,
                 ijazahDetails: ijazahDetails || undefined,
+                ijazahCertName: hasIjazah ? ijazahCertName || undefined : undefined,
+                ijazahCertData: hasIjazah ? ijazahCertData || undefined : undefined,
                 riwayat,
                 specialties,
               }
@@ -350,14 +418,18 @@ function AuthFormInner() {
 
             <div>
               <label htmlFor="onboard-gender" className="mb-1 block text-xs font-bold text-stone-700">
-                {locale === 'ar' ? 'الحالة' : 'Status'}
+                {locale === 'ar' ? 'الحالة *' : 'Status *'}
               </label>
               <select
                 id="onboard-gender"
+                required
                 value={gender}
-                onChange={(e) => setGender(e.target.value as Gender)}
+                onChange={(e) => setGender(e.target.value as Gender | '')}
                 className="min-h-[44px] w-full rounded-xl border border-parchment-300 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-700"
               >
+                <option value="">
+                  {locale === 'ar' ? 'الرجاء التحديد' : 'Please select'}
+                </option>
                 <option value="MALE">
                   {role === 'TEACHER' ? t(locale, 'male') : t(locale, 'studentMale')}
                 </option>
@@ -431,24 +503,123 @@ function AuthFormInner() {
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-stone-700">
-                      {locale === 'ar' ? 'الدولة' : 'Country'}
+                    <label
+                      htmlFor="onboard-country"
+                      className="mb-1 block text-xs font-bold text-stone-700"
+                    >
+                      {locale === 'ar' ? 'الدولة *' : 'Country *'}
                     </label>
-                    <input
+                    <select
+                      id="onboard-country"
+                      required
                       value={country}
                       onChange={(e) => setCountry(e.target.value)}
-                      className="min-h-[44px] w-full rounded-xl border border-parchment-300 bg-white px-3 py-2 text-sm"
-                    />
+                      className="min-h-[44px] w-full rounded-xl border border-parchment-300 bg-white px-3 py-2 text-sm focus:border-emerald-700"
+                    >
+                      <option value="">
+                        {locale === 'ar' ? 'الرجاء التحديد' : 'Please select'}
+                      </option>
+                      {COUNTRIES_LIST.map((c) => (
+                        <option key={c.ar} value={c.ar}>
+                          {c[locale]}
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                  <label className="flex min-h-[44px] items-center gap-2 self-end rounded-xl border border-parchment-300 bg-white px-3 py-2 text-xs font-bold">
+                  <label className="flex min-h-[44px] cursor-pointer items-center gap-2 self-end rounded-xl border border-parchment-300 bg-white px-3 py-2 text-xs font-bold">
                     <input
                       type="checkbox"
                       checked={hasIjazah}
-                      onChange={(e) => setHasIjazah(e.target.checked)}
+                      onChange={(e) => {
+                        setHasIjazah(e.target.checked);
+                        if (!e.target.checked) {
+                          setIjazahCertName(null);
+                          setIjazahCertData(null);
+                        }
+                      }}
                       className="h-4 w-4 accent-emerald-800"
                     />
                     {t(locale, 'ijazahCertified')}
                   </label>
+                </div>
+
+                {hasIjazah && (
+                  <div className="space-y-2 rounded-xl border border-emerald-800/20 bg-white p-3">
+                    <input
+                      value={ijazahDetails}
+                      onChange={(e) => setIjazahDetails(e.target.value)}
+                      placeholder={
+                        locale === 'ar'
+                          ? 'تفاصيل الإجازة (مثال: إجازة بحفص عن عاصم)'
+                          : 'Ijazah details (e.g., Connected Ijazah in Hafs)'
+                      }
+                      className="min-h-[42px] w-full rounded-xl border border-parchment-300 bg-parchment-50 px-3 py-2 text-xs"
+                    />
+                    <div>
+                      <p className="mb-1 text-xs font-bold text-emerald-950">
+                        {locale === 'ar'
+                          ? 'مرفق شهادة الإجازة * (مطلوب — PDF أو صورة)'
+                          : 'Ijazah Certificate Attachment * (Required — PDF or Image)'}
+                      </p>
+                      {ijazahCertName ? (
+                        <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-950">
+                          <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+                            <FileText aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-800" />
+                            <span className="truncate">{ijazahCertName}</span>
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={locale === 'ar' ? 'إزالة الملف' : 'Remove file'}
+                            onClick={() => {
+                              setIjazahCertName(null);
+                              setIjazahCertData(null);
+                            }}
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-red-700 hover:bg-red-50"
+                          >
+                            <X aria-hidden="true" className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <label className="flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-emerald-700/50 bg-emerald-50/40 px-3 py-2.5 text-xs font-bold text-emerald-900 transition hover:bg-emerald-50">
+                          <Upload aria-hidden="true" className="h-4 w-4" />
+                          <span>
+                            {locale === 'ar'
+                              ? 'اضغط لإرفاق شهادة الإجازة (PDF / JPG / PNG)'
+                              : 'Click to upload Ijazah certificate (PDF / JPG / PNG)'}
+                          </span>
+                          <input
+                            type="file"
+                            accept="application/pdf,image/*"
+                            onChange={handleIjazahFileChange}
+                            className="sr-only"
+                          />
+                        </label>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <p className="mb-1 text-xs font-bold text-stone-700">
+                    {t(locale, 'filterRiwayah')} ({RIWAYAT_LIST.length})
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {RIWAYAT_LIST.map((r) => (
+                      <button
+                        key={r.code}
+                        type="button"
+                        aria-pressed={riwayat.includes(r.code)}
+                        onClick={() => toggleItem(riwayat, r.code, setRiwayat)}
+                        className={`min-h-[36px] rounded-full px-3 py-1 text-xs font-semibold transition ${
+                          riwayat.includes(r.code)
+                            ? 'bg-emerald-800 text-white'
+                            : 'border border-parchment-300 bg-white text-stone-700 hover:bg-parchment-100'
+                        }`}
+                      >
+                        {r[locale]}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
@@ -647,14 +818,18 @@ function AuthFormInner() {
                 </div>
                 <div>
                   <label htmlFor="auth-gender" className="mb-1 block text-xs font-bold text-stone-700">
-                    {locale === 'ar' ? 'الحالة' : 'Status'}
+                    {locale === 'ar' ? 'الحالة *' : 'Status *'}
                   </label>
                   <select
                     id="auth-gender"
+                    required
                     value={gender}
-                    onChange={(e) => setGender(e.target.value as Gender)}
+                    onChange={(e) => setGender(e.target.value as Gender | '')}
                     className="min-h-[44px] w-full rounded-xl border border-parchment-300 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-700"
                   >
+                    <option value="">
+                      {locale === 'ar' ? 'الرجاء التحديد' : 'Please select'}
+                    </option>
                     <option value="MALE">
                       {role === 'TEACHER' ? t(locale, 'male') : t(locale, 'studentMale')}
                     </option>
@@ -744,20 +919,40 @@ function AuthFormInner() {
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-stone-600">
-                    {locale === 'ar' ? 'الدولة' : 'Country'}
+                  <label
+                    htmlFor="auth-country"
+                    className="mb-1 block text-xs font-bold text-stone-700"
+                  >
+                    {locale === 'ar' ? 'الدولة *' : 'Country *'}
                   </label>
-                  <input
+                  <select
+                    id="auth-country"
+                    required
                     value={country}
                     onChange={(e) => setCountry(e.target.value)}
-                    className="w-full rounded-xl border border-parchment-300 bg-white px-3 py-2 text-sm"
-                  />
+                    className="min-h-[44px] w-full rounded-xl border border-parchment-300 bg-white px-3 py-2 text-sm focus:border-emerald-700"
+                  >
+                    <option value="">
+                      {locale === 'ar' ? 'الرجاء التحديد' : 'Please select'}
+                    </option>
+                    {COUNTRIES_LIST.map((c) => (
+                      <option key={c.ar} value={c.ar}>
+                        {c[locale]}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <label className="flex items-center gap-2 self-end rounded-xl border border-parchment-300 bg-white px-3 py-2 text-xs font-semibold">
+                <label className="flex min-h-[44px] cursor-pointer items-center gap-2 self-end rounded-xl border border-parchment-300 bg-white px-3 py-2 text-xs font-bold">
                   <input
                     type="checkbox"
                     checked={hasIjazah}
-                    onChange={(e) => setHasIjazah(e.target.checked)}
+                    onChange={(e) => {
+                      setHasIjazah(e.target.checked);
+                      if (!e.target.checked) {
+                        setIjazahCertName(null);
+                        setIjazahCertData(null);
+                      }
+                    }}
                     className="h-4 w-4 accent-emerald-800"
                   />
                   {t(locale, 'ijazahCertified')}
@@ -765,30 +960,77 @@ function AuthFormInner() {
               </div>
 
               {hasIjazah && (
-                <input
-                  value={ijazahDetails}
-                  onChange={(e) => setIjazahDetails(e.target.value)}
-                  placeholder={
-                    locale === 'ar'
-                      ? 'تفاصيل الإجازة (مثال: إجازة بحفص عن عاصم)'
-                      : 'Ijazah details (e.g., Connected Ijazah in Hafs)'
-                  }
-                  className="w-full rounded-xl border border-parchment-300 bg-white px-3 py-2 text-sm"
-                />
+                <div className="space-y-2.5 rounded-xl border border-emerald-800/20 bg-white p-3.5">
+                  <input
+                    value={ijazahDetails}
+                    onChange={(e) => setIjazahDetails(e.target.value)}
+                    placeholder={
+                      locale === 'ar'
+                        ? 'تفاصيل الإجازة (مثال: إجازة بحفص عن عاصم)'
+                        : 'Ijazah details (e.g., Connected Ijazah in Hafs)'
+                    }
+                    className="min-h-[42px] w-full rounded-xl border border-parchment-300 bg-parchment-50 px-3 py-2 text-sm focus:border-emerald-700 focus:bg-white"
+                  />
+                  <div>
+                    <p className="mb-1 text-xs font-bold text-emerald-950">
+                      {locale === 'ar'
+                        ? 'مرفق شهادة الإجازة * (مطلوب — PDF أو صورة بحد أقصى 5MB)'
+                        : 'Ijazah Certificate Attachment * (Required — PDF or Image, max 5MB)'}
+                    </p>
+                    {ijazahCertName ? (
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-950">
+                        <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+                          <FileText aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-800" />
+                          <span className="truncate">{ijazahCertName}</span>
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={locale === 'ar' ? 'إزالة شهادة الإجازة' : 'Remove certificate'}
+                          onClick={() => {
+                            setIjazahCertName(null);
+                            setIjazahCertData(null);
+                          }}
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-red-700 hover:bg-red-50"
+                        >
+                          <X aria-hidden="true" className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <label className="flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-emerald-700/50 bg-emerald-50/40 px-3 py-2.5 text-xs font-bold text-emerald-900 transition hover:bg-emerald-50">
+                        <Upload aria-hidden="true" className="h-4 w-4" />
+                        <span>
+                          {locale === 'ar'
+                            ? 'اضغط لإرفاق شهادة الإجازة (PDF / JPG / PNG)'
+                            : 'Click to upload Ijazah certificate (PDF / JPG / PNG)'}
+                        </span>
+                        <input
+                          id="auth-ijazah-cert"
+                          type="file"
+                          accept="application/pdf,image/*"
+                          onChange={handleIjazahFileChange}
+                          className="sr-only"
+                        />
+                      </label>
+                    )}
+                  </div>
+                </div>
               )}
 
               <div>
-                <p className="mb-1 text-xs font-medium text-stone-600">{t(locale, 'filterRiwayah')}</p>
+                <p className="mb-1.5 text-xs font-bold text-stone-700">
+                  {t(locale, 'filterRiwayah')} ({RIWAYAT_LIST.length})
+                </p>
                 <div className="flex flex-wrap gap-1.5">
-                  {RIWAYAT_LIST.slice(0, 5).map((r) => (
+                  {RIWAYAT_LIST.map((r) => (
                     <button
                       key={r.code}
                       type="button"
+                      aria-pressed={riwayat.includes(r.code)}
                       onClick={() => toggleItem(riwayat, r.code, setRiwayat)}
-                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                      className={`min-h-[36px] rounded-full px-3 py-1 text-xs font-semibold transition ${
                         riwayat.includes(r.code)
                           ? 'bg-emerald-800 text-white'
-                          : 'border border-parchment-300 bg-white text-stone-600'
+                          : 'border border-parchment-300 bg-white text-stone-700 hover:bg-parchment-100'
                       }`}
                     >
                       {r[locale]}

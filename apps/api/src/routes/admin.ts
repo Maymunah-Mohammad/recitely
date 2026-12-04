@@ -191,6 +191,8 @@ adminRouter.get('/overview', async (_req, res) => {
       gender: u.gender as Gender,
       country: p?.country ?? '—',
       hasIjazah: Boolean(p?.hasIjazah),
+      ijazahCertName: p?.ijazahCertName ?? null,
+      ijazahCertData: p?.ijazahCertData ?? null,
       isVerified: Boolean(p?.isVerified),
       isOnline: Boolean(p?.isOnline),
       isInActiveSession: busySet.has(u.id),

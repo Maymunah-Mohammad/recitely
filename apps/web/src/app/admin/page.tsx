@@ -899,6 +899,18 @@ export default function AdminDashboardPage() {
                           {t(locale, 'ijazahCertified')}
                         </span>
                       )}
+                      {tc.ijazahCertData && (
+                        <a
+                          href={tc.ijazahCertData}
+                          download={tc.ijazahCertName || `ijazah-${tc.name}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-full border border-emerald-800/30 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-900 hover:bg-emerald-100"
+                        >
+                          <FileSearch aria-hidden="true" className="h-3 w-3" />
+                          {locale === 'ar' ? 'شهادة الإجازة المرفقة' : 'View Ijazah Cert'}
+                        </a>
+                      )}
                       {tc.isInActiveSession ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-950">
                           <PauseCircle aria-hidden="true" className="h-3 w-3" />

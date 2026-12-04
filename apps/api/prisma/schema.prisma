@@ -47,6 +47,8 @@ model TeacherProfile {
   yearsExperience     Int                @default(3)
   hasIjazah           Boolean            @default(false)
   ijazahDetails       String?
+  ijazahCertName      String?
+  ijazahCertData      String?
   riwayatJson         String             @default("[\"HAFS\"]")
   specialtiesJson     String             @default("[\"TILAWAH_CORRECTION\",\"HIFZ_TASMEE\"]")
   spokenLanguagesJson String             @default("[]")

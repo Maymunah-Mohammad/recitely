@@ -93,6 +93,8 @@ authRouter.post('/register', async (req, res) => {
                 country: data.country || 'السعودية',
                 hasIjazah: data.hasIjazah ?? false,
                 ijazahDetails: data.ijazahDetails || null,
+                ijazahCertName: data.hasIjazah ? data.ijazahCertName || null : null,
+                ijazahCertData: data.hasIjazah ? data.ijazahCertData || null : null,
                 riwayatJson: JSON.stringify(data.riwayat?.length ? data.riwayat : ['HAFS']),
                 specialtiesJson: JSON.stringify(
                   data.specialties?.length
@@ -484,6 +486,8 @@ authRouter.post('/complete-onboarding', requireAuth, async (req, res) => {
                 country: d.country || 'السعودية',
                 hasIjazah: d.hasIjazah ?? false,
                 ijazahDetails: d.ijazahDetails || null,
+                ijazahCertName: d.hasIjazah ? d.ijazahCertName || null : null,
+                ijazahCertData: d.hasIjazah ? d.ijazahCertData || null : null,
                 riwayatJson: JSON.stringify(d.riwayat?.length ? d.riwayat : ['HAFS']),
                 specialtiesJson: JSON.stringify(
                   d.specialties?.length

@@ -12,6 +12,9 @@ export const riwayahEnum = z.enum([
   'DURI',
   'SUSI',
   'KHALAF',
+  'KHALLAD',
+  'BAZZI',
+  'QUNBUL',
 ]);
 
 export const specialtyEnum = z.enum([
@@ -44,6 +47,8 @@ export const registerSchema = z
     country: z.string().max(60).optional(),
     hasIjazah: z.boolean().optional(),
     ijazahDetails: z.string().max(300).optional(),
+    ijazahCertName: z.string().max(200).optional(),
+    ijazahCertData: z.string().max(8_000_000).optional(),
     riwayat: z.array(riwayahEnum).optional(),
     specialties: z.array(specialtyEnum).optional(),
     bioAr: z.string().max(600).optional(),
@@ -55,6 +60,20 @@ export const registerSchema = z
         code: z.ZodIssueCode.custom,
         path: ['spokenLanguages'],
         message: 'يجب تحديد لغة واحدة على الأقل تقبلها من الطلاب قبل إنشاء وتفعيل صفحة المعلم',
+      });
+    }
+    if (data.role === 'TEACHER' && (!data.country || !data.country.trim())) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['country'],
+        message: 'الرجاء اختيار الدولة',
+      });
+    }
+    if (data.role === 'TEACHER' && data.hasIjazah && !data.ijazahCertData) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['ijazahCertData'],
+        message: 'يجب إرفاق شهادة الإجازة عند اختيار «معلم مجاز»',
       });
     }
   });
@@ -71,6 +90,8 @@ export const completeOAuthOnboardingSchema = z
     country: z.string().max(60).optional(),
     hasIjazah: z.boolean().optional(),
     ijazahDetails: z.string().max(300).optional(),
+    ijazahCertName: z.string().max(200).optional(),
+    ijazahCertData: z.string().max(8_000_000).optional(),
     riwayat: z.array(riwayahEnum).optional(),
     specialties: z.array(specialtyEnum).optional(),
   })
@@ -80,6 +101,20 @@ export const completeOAuthOnboardingSchema = z
         code: z.ZodIssueCode.custom,
         path: ['spokenLanguages'],
         message: 'يجب تحديد لغة واحدة على الأقل تقبلها من الطلاب قبل تفعيل صفحة المعلم',
+      });
+    }
+    if (data.role === 'TEACHER' && (!data.country || !data.country.trim())) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['country'],
+        message: 'الرجاء اختيار الدولة',
+      });
+    }
+    if (data.role === 'TEACHER' && data.hasIjazah && !data.ijazahCertData) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['ijazahCertData'],
+        message: 'يجب إرفاق شهادة الإجازة عند اختيار «معلم مجاز»',
       });
     }
   });
