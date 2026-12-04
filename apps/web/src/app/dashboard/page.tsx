@@ -19,6 +19,7 @@ import { useApp } from '@/lib/context';
 export default function DashboardPage() {
   const { locale, user, loadingAuth, api, refreshUser, socket, announce, setUnsavedGuard } = useApp();
   const [sessions, setSessions] = useState<SessionDTO[]>([]);
+  const [sessionsTab, setSessionsTab] = useState<'upcoming' | 'past'>('upcoming');
   const [loading, setLoading] = useState(true);
   const [reviewingSessionId, setReviewingSessionId] = useState<string | null>(null);
   const [rating, setRating] = useState(5);
@@ -228,7 +229,15 @@ export default function DashboardPage() {
         aria-label={locale === 'ar' ? 'ملخص تقدمك القرآني' : 'Your Quran Progress Summary'}
         className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4"
       >
-        <div className="rounded-2xl border border-parchment-300 bg-white p-4 shadow-xs">
+        <button
+          type="button"
+          onClick={() => setSessionsTab('upcoming')}
+          className={`rounded-2xl border p-4 text-start shadow-xs transition hover:border-emerald-700 ${
+            sessionsTab === 'upcoming'
+              ? 'border-emerald-800 bg-white ring-1 ring-emerald-800/15'
+              : 'border-parchment-300 bg-white'
+          }`}
+        >
           <p className="text-[11px] font-semibold text-stone-500">{t(locale, 'upcomingSessions')}</p>
           <p className="mt-1 text-2xl font-bold text-emerald-950">{upcomingSessions.length}</p>
           <p className="mt-0.5 text-[11px] text-stone-600">
@@ -236,14 +245,22 @@ export default function DashboardPage() {
               ? `نسبة التزامك: ${attendanceRate}%`
               : `Attendance: ${attendanceRate}%`}
           </p>
-        </div>
-        <div className="rounded-2xl border border-parchment-300 bg-white p-4 shadow-xs">
+        </button>
+        <button
+          type="button"
+          onClick={() => setSessionsTab('past')}
+          className={`rounded-2xl border p-4 text-start shadow-xs transition hover:border-emerald-700 ${
+            sessionsTab === 'past'
+              ? 'border-emerald-800 bg-white ring-1 ring-emerald-800/15'
+              : 'border-parchment-300 bg-white'
+          }`}
+        >
           <p className="text-[11px] font-semibold text-stone-500">{t(locale, 'pastSessions')}</p>
           <p className="mt-1 text-2xl font-bold text-emerald-800">{pastSessions.length}</p>
           <p className="mt-0.5 text-[11px] text-stone-600">
             {pastSessions.reduce((acc, s) => acc + s.durationMinutes, 0)} {t(locale, 'minutes')}
           </p>
-        </div>
+        </button>
         <div className="rounded-2xl border border-parchment-300 bg-white p-4 shadow-xs">
           <p className="text-[11px] font-semibold text-stone-500">
             {locale === 'ar' ? 'معدل إنجازك' : 'Avg. Progress'}
@@ -399,13 +416,73 @@ export default function DashboardPage() {
             </section>
           )}
 
-          {/* Upcoming Scheduled */}
+          {/* Sessions Tabs (Upcoming vs Past) to avoid excessive scrolling */}
           <section>
-            <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-emerald-950">
-              <Calendar className="h-4 w-4 text-emerald-800" />
-              {t(locale, 'upcomingSessions')}
-            </h2>
-            {upcomingSessions.length === 0 ? (
+            <div
+              role="tablist"
+              aria-label={locale === 'ar' ? 'أقسام الجلسات' : 'Sessions Sections'}
+              className="mb-4 inline-flex w-full gap-1.5 rounded-2xl bg-parchment-200 p-1.5 sm:w-auto"
+            >
+              <button
+                type="button"
+                role="tab"
+                id="tab-upcoming-sessions"
+                aria-selected={sessionsTab === 'upcoming'}
+                aria-controls="panel-upcoming-sessions"
+                onClick={() => setSessionsTab('upcoming')}
+                className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-5 py-2 text-xs font-bold transition sm:flex-initial ${
+                  sessionsTab === 'upcoming'
+                    ? 'bg-emerald-800 text-white shadow-sm'
+                    : 'text-emerald-950 hover:bg-white/70'
+                }`}
+              >
+                <Calendar aria-hidden="true" className="h-4 w-4" />
+                <span>{t(locale, 'upcomingSessions')}</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                    sessionsTab === 'upcoming'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-parchment-300/80 text-emerald-950'
+                  }`}
+                >
+                  {upcomingSessions.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                id="tab-past-sessions"
+                aria-selected={sessionsTab === 'past'}
+                aria-controls="panel-past-sessions"
+                onClick={() => setSessionsTab('past')}
+                className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-5 py-2 text-xs font-bold transition sm:flex-initial ${
+                  sessionsTab === 'past'
+                    ? 'bg-emerald-800 text-white shadow-sm'
+                    : 'text-emerald-950 hover:bg-white/70'
+                }`}
+              >
+                <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
+                <span>{t(locale, 'pastSessions')}</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                    sessionsTab === 'past'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-parchment-300/80 text-emerald-950'
+                  }`}
+                >
+                  {pastSessions.length}
+                </span>
+              </button>
+            </div>
+
+            {sessionsTab === 'upcoming' ? (
+              <div
+                id="panel-upcoming-sessions"
+                role="tabpanel"
+                aria-labelledby="tab-upcoming-sessions"
+              >
+                {upcomingSessions.length === 0 ? (
               <div className="rounded-2xl border border-parchment-300 bg-white p-6 text-sm text-stone-500">
                 {locale === 'ar' ? 'لا توجد جلسات مجدولة قادمة حالياً.' : 'No upcoming scheduled sessions.'}
               </div>
@@ -506,15 +583,14 @@ export default function DashboardPage() {
                 })}
               </div>
             )}
-          </section>
-
-          {/* Past Sessions & Reports */}
-          <section>
-            <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-emerald-950">
-              <CheckCircle2 className="h-4 w-4 text-emerald-800" />
-              {t(locale, 'pastSessions')}
-            </h2>
-            {pastSessions.length === 0 ? (
+              </div>
+            ) : (
+              <div
+                id="panel-past-sessions"
+                role="tabpanel"
+                aria-labelledby="tab-past-sessions"
+              >
+                {pastSessions.length === 0 ? (
               <div className="rounded-2xl border border-parchment-300 bg-white p-6 text-sm text-stone-500">
                 {locale === 'ar' ? 'لم تكمل أي جلسة بعد.' : 'No completed sessions yet.'}
               </div>
@@ -659,6 +735,8 @@ export default function DashboardPage() {
                     </div>
                   );
                 })}
+              </div>
+            )}
               </div>
             )}
           </section>

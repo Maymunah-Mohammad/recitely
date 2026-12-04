@@ -23,6 +23,7 @@ export default function SessionsScreen() {
   const { locale, user, api, socket } = useMobileApp();
   const router = useRouter();
   const [sessions, setSessions] = useState<SessionDTO[]>([]);
+  const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>('upcoming');
   const [loading, setLoading] = useState(true);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -73,17 +74,59 @@ export default function SessionsScreen() {
     );
   }
 
+  const upcomingList = sessions.filter(
+    (s) => s.status === 'ACTIVE' || s.status === 'RINGING' || s.status === 'SCHEDULED',
+  );
+  const pastList = sessions.filter((s) => s.status === 'COMPLETED');
+  const displayedSessions = activeTab === 'upcoming' ? upcomingList : pastList;
+
   return (
     <View style={styles.container}>
+      <View style={styles.tabBar} accessibilityRole="tablist">
+        <TouchableOpacity
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'upcoming' }}
+          onPress={() => setActiveTab('upcoming')}
+          style={[styles.tabBtn, activeTab === 'upcoming' && styles.tabBtnActive]}
+        >
+          <Text style={[styles.tabText, activeTab === 'upcoming' && styles.tabTextActive]}>
+            {t(locale, 'upcomingSessions')} ({upcomingList.length})
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'past' }}
+          onPress={() => setActiveTab('past')}
+          style={[styles.tabBtn, activeTab === 'past' && styles.tabBtnActive]}
+        >
+          <Text style={[styles.tabText, activeTab === 'past' && styles.tabTextActive]}>
+            {t(locale, 'pastSessions')} ({pastList.length})
+          </Text>
+        </TouchableOpacity>
+      </View>
+
       {loading ? (
         <ActivityIndicator color={Colors.emerald} style={{ marginTop: 40 }} />
       ) : (
         <FlatList
-          data={sessions}
+          data={displayedSessions}
           keyExtractor={(s) => s.id}
           contentContainerStyle={{ padding: 14, gap: 12 }}
           onRefresh={loadSessions}
           refreshing={loading}
+          ListEmptyComponent={
+            <View style={styles.emptyCard}>
+              <Text style={styles.emptySub}>
+                {activeTab === 'upcoming'
+                  ? locale === 'ar'
+                    ? 'لا توجد جلسات قادمة حالياً.'
+                    : 'No upcoming sessions.'
+                  : locale === 'ar'
+                    ? 'لم تكمل أي جلسة بعد.'
+                    : 'No completed sessions yet.'}
+              </Text>
+            </View>
+          }
           renderItem={({ item }) => {
             const surah = getSurahMeta(item.surahNumber);
             const peerName =
@@ -223,4 +266,41 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   primaryBtnText: { color: '#FFF', fontWeight: '700', fontSize: 13 },
+  tabBar: {
+    flexDirection: 'row',
+    backgroundColor: Colors.parchmentBorder,
+    marginHorizontal: 14,
+    marginTop: 12,
+    borderRadius: 14,
+    padding: 4,
+    gap: 4,
+  },
+  tabBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  tabBtnActive: {
+    backgroundColor: Colors.emerald,
+  },
+  tabText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.emeraldDark,
+  },
+  tabTextActive: {
+    color: '#FFF',
+  },
+  emptyCard: {
+    backgroundColor: '#FFF',
+    borderRadius: 16,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: Colors.parchmentBorder,
+    alignItems: 'center',
+  },
+  emptySub: { fontSize: 13, color: Colors.textSecondary },
 });
