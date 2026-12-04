@@ -1,9 +1,21 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BookOpen, CalendarDays, Globe, LogOut, PhoneOff, Radio, Calendar, ShieldCheck, Users } from 'lucide-react';
+import {
+  BookOpen,
+  Calendar,
+  CalendarDays,
+  Globe,
+  LogOut,
+  Menu,
+  PhoneOff,
+  Radio,
+  ShieldCheck,
+  Users,
+  X,
+} from 'lucide-react';
 import { t } from '@recitly/shared';
 import { useApp } from '@/lib/context';
 import { AccessibilityMenu } from '@/components/AccessibilityMenu';
@@ -12,6 +24,8 @@ export function Navbar() {
   const { locale, toggleLocale, user, logout, onlineOverrides, announce, attemptAction } = useApp();
   const pathname = usePathname();
   const router = useRouter();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const closeDrawerBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const isTeacherOnline =
     user?.role === 'TEACHER'
@@ -23,6 +37,29 @@ export function Navbar() {
   const isActive = (href: string) =>
     pathname === href || (href !== '/' && pathname?.startsWith(href));
 
+  // Auto-close mobile burger drawer when navigating to another page
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
+  // Close drawer on Escape & lock background scroll while open
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    closeDrawerBtnRef.current?.focus();
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileMenuOpen]);
+
   const navLinkClass = (href: string) =>
     `inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-medium transition ${
       isActive(href)
@@ -30,249 +67,418 @@ export function Navbar() {
         : 'text-emerald-950/85 hover:bg-emerald-800/10 hover:text-emerald-900'
     }`;
 
-  return (
-    <header
-      role="banner"
-      className="sticky top-0 z-40 border-b border-parchment-300/90 bg-parchment-50/95 backdrop-blur-md"
-    >
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-        <Link
-          href="/"
-          aria-label={locale === 'ar' ? 'الصفحة الرئيسية — Recitly' : 'Recitly Home'}
-          className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-1"
-        >
-          <div
-            aria-hidden="true"
-            className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-800 text-gold-400 shadow-sm"
-          >
-            <BookOpen className="h-5 w-5" />
-          </div>
-          <div className="leading-tight">
-            <div className="flex items-center gap-1.5">
-              <span className="text-lg font-bold tracking-tight text-emerald-950">Recitly</span>
-              <span className="rounded-md border border-gold-400/50 bg-gold-50 px-1.5 py-0.5 text-[11px] font-bold text-gold-600">
-                {locale === 'ar' ? 'تلاوة مباشرة' : 'LIVE QURAN'}
-              </span>
-            </div>
-            <p className="hidden text-xs text-stone-600 sm:block">
-              {t(locale, 'brandTagline')}
-            </p>
-          </div>
-        </Link>
+  const drawerLinkClass = (href: string) =>
+    `flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-bold transition ${
+      isActive(href)
+        ? 'bg-emerald-800 text-white shadow-sm'
+        : 'text-emerald-950 hover:bg-parchment-200/80'
+    }`;
 
-        <nav
-          aria-label={locale === 'ar' ? 'التنقل الرئيسي' : 'Primary Navigation'}
-          className="hidden items-center gap-1.5 md:flex"
-        >
+  const handleSignOut = () => {
+    setMobileMenuOpen(false);
+    attemptAction(() => {
+      logout();
+      announce(locale === 'ar' ? 'تم تسجيل الخروج بنجاح' : 'Signed out successfully');
+      router.push('/');
+    });
+  };
+
+  const renderTeacherStatusIndicator = (active: boolean) =>
+    isTeacherOnline ? (
+      <span
+        title={locale === 'ar' ? 'استقبال المكالمات مفتوح' : 'Accepting calls'}
+        aria-label={locale === 'ar' ? 'استقبال المكالمات مفتوح' : 'Accepting calls'}
+        className="h-2.5 w-2.5 shrink-0 rounded-full bg-green-400 animate-pulse"
+      />
+    ) : (
+      <PhoneOff
+        aria-label={locale === 'ar' ? 'استقبال المكالمات مغلق' : 'Calls off'}
+        className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-stone-300' : 'text-stone-500'}`}
+      />
+    );
+
+  return (
+    <>
+      <header
+        role="banner"
+        className="sticky top-0 z-40 border-b border-parchment-300/90 bg-parchment-50/95 backdrop-blur-md"
+      >
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+          {/* Brand */}
           <Link
-            href="/teachers"
-            aria-current={isActive('/teachers') ? 'page' : undefined}
-            className={navLinkClass('/teachers')}
+            href="/"
+            aria-label={locale === 'ar' ? 'الصفحة الرئيسية — Recitly' : 'Recitly Home'}
+            className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-1"
           >
-            <Users aria-hidden="true" className="h-4 w-4" />
-            {t(locale, 'discoverTeachers')}
+            <div
+              aria-hidden="true"
+              className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-800 text-gold-400 shadow-sm"
+            >
+              <BookOpen className="h-5 w-5" />
+            </div>
+            <div className="leading-tight">
+              <div className="flex items-center gap-1.5">
+                <span className="text-lg font-bold tracking-tight text-emerald-950">Recitly</span>
+                <span className="rounded-md border border-gold-400/50 bg-gold-50 px-1.5 py-0.5 text-[11px] font-bold text-gold-600">
+                  {locale === 'ar' ? 'تلاوة مباشرة' : 'LIVE QURAN'}
+                </span>
+              </div>
+              <p className="hidden text-xs text-stone-600 sm:block">
+                {t(locale, 'brandTagline')}
+              </p>
+            </div>
           </Link>
-          {user && (
+
+          {/* Desktop Navigation (lg+) */}
+          <nav
+            aria-label={locale === 'ar' ? 'التنقل الرئيسي' : 'Primary Navigation'}
+            className="hidden items-center gap-1 lg:flex"
+          >
             <Link
-              href="/schedule"
-              aria-current={isActive('/schedule') ? 'page' : undefined}
-              className={navLinkClass('/schedule')}
+              href="/teachers"
+              aria-current={isActive('/teachers') ? 'page' : undefined}
+              className={navLinkClass('/teachers')}
             >
-              <CalendarDays aria-hidden="true" className="h-4 w-4" />
-              {t(locale, 'schedule')}
+              <Users aria-hidden="true" className="h-4 w-4" />
+              {t(locale, 'discoverTeachers')}
             </Link>
-          )}
-          {user && (
-            <Link
-              href="/dashboard"
-              aria-current={isActive('/dashboard') ? 'page' : undefined}
-              className={navLinkClass('/dashboard')}
+            {user && (
+              <Link
+                href="/schedule"
+                aria-current={isActive('/schedule') ? 'page' : undefined}
+                className={navLinkClass('/schedule')}
+              >
+                <CalendarDays aria-hidden="true" className="h-4 w-4" />
+                {t(locale, 'schedule')}
+              </Link>
+            )}
+            {user && (
+              <Link
+                href="/dashboard"
+                aria-current={isActive('/dashboard') ? 'page' : undefined}
+                className={navLinkClass('/dashboard')}
+              >
+                <Calendar aria-hidden="true" className="h-4 w-4" />
+                {t(locale, 'mySessions')}
+              </Link>
+            )}
+            {user?.role === 'TEACHER' && (
+              <Link
+                href="/teacher"
+                aria-current={isActive('/teacher') ? 'page' : undefined}
+                className={navLinkClass('/teacher')}
+              >
+                <Radio aria-hidden="true" className="h-4 w-4" />
+                {t(locale, 'teacherHub')}
+                {renderTeacherStatusIndicator(isActive('/teacher'))}
+              </Link>
+            )}
+            {user?.role === 'ADMIN' && (
+              <Link
+                href="/admin"
+                aria-current={isActive('/admin') ? 'page' : undefined}
+                className={navLinkClass('/admin')}
+              >
+                <ShieldCheck aria-hidden="true" className="h-4 w-4" />
+                {t(locale, 'adminHub')}
+              </Link>
+            )}
+          </nav>
+
+          {/* Desktop Utility & Auth Controls (lg+) */}
+          <div className="hidden items-center gap-2 lg:flex">
+            <AccessibilityMenu />
+            <button
+              type="button"
+              onClick={() => {
+                const nextLoc = locale === 'ar' ? 'en' : 'ar';
+                toggleLocale();
+                announce(
+                  nextLoc === 'ar'
+                    ? 'تم تبديل لغة الواجهة إلى العربية'
+                    : 'Interface language switched to English',
+                );
+              }}
+              aria-label={
+                locale === 'ar'
+                  ? 'تبديل اللغة إلى الإنجليزية'
+                  : 'Switch language to Arabic'
+              }
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full border border-parchment-300 bg-white px-3.5 py-2 text-xs font-bold text-emerald-950 transition hover:border-emerald-800/40 hover:bg-parchment-100"
             >
-              <Calendar aria-hidden="true" className="h-4 w-4" />
-              {t(locale, 'mySessions')}
-            </Link>
-          )}
-          {user?.role === 'TEACHER' && (
-            <Link
-              href="/teacher"
-              aria-current={isActive('/teacher') ? 'page' : undefined}
-              className={navLinkClass('/teacher')}
+              <Globe aria-hidden="true" className="h-4 w-4 text-emerald-800" />
+              <span>{locale === 'ar' ? 'EN' : 'عربي'}</span>
+            </button>
+
+            {user ? (
+              <div className="flex items-center gap-2">
+                <Link
+                  href={
+                    user.role === 'ADMIN'
+                      ? '/admin'
+                      : user.role === 'TEACHER'
+                        ? '/teacher'
+                        : '/dashboard'
+                  }
+                  aria-label={
+                    locale === 'ar'
+                      ? `حسابي: ${user.name}`
+                      : `My account: ${user.name}`
+                  }
+                  className="flex min-h-[44px] items-center gap-2 rounded-full border border-parchment-300 bg-white px-3.5 py-2 text-sm font-semibold text-emerald-950 hover:border-emerald-700"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-800/15 text-xs font-bold text-emerald-900"
+                  >
+                    {user.name.charAt(0)}
+                  </span>
+                  <span className="hidden max-w-[120px] truncate xl:inline">{user.name}</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  aria-label={t(locale, 'logout')}
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-stone-700 transition hover:bg-red-50 hover:text-red-700"
+                >
+                  <LogOut aria-hidden="true" className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <Link
+                href="/auth"
+                className="inline-flex min-h-[44px] items-center rounded-full bg-emerald-800 px-5 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-900"
+              >
+                {locale === 'ar' ? 'الدخول' : 'Sign In'}
+              </Link>
+            )}
+          </div>
+
+          {/* Mobile & Tablet Header Controls (< lg): Quick Sign In (if logged out) + Burger Menu Button */}
+          <div className="flex items-center gap-2 lg:hidden">
+            {!user && (
+              <Link
+                href="/auth"
+                className="inline-flex min-h-[44px] items-center rounded-full bg-emerald-800 px-4 py-2 text-xs font-bold text-white shadow-sm"
+              >
+                {locale === 'ar' ? 'الدخول' : 'Sign In'}
+              </Link>
+            )}
+
+            <button
+              type="button"
+              aria-label={
+                mobileMenuOpen
+                  ? locale === 'ar'
+                    ? 'إغلاق القائمة'
+                    : 'Close menu'
+                  : locale === 'ar'
+                    ? 'فتح القائمة'
+                    : 'Open menu'
+              }
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-burger-drawer"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className="relative inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-parchment-300 bg-white text-emerald-950 shadow-sm transition hover:bg-parchment-100"
             >
-              <Radio aria-hidden="true" className="h-4 w-4" />
-              {t(locale, 'teacherHub')}
-              {isTeacherOnline ? (
-                <span
-                  title={locale === 'ar' ? 'استقبال المكالمات مفتوح' : 'Accepting calls'}
-                  aria-label={locale === 'ar' ? 'استقبال المكالمات مفتوح' : 'Accepting calls'}
-                  className="h-2.5 w-2.5 rounded-full bg-green-400 animate-pulse"
-                />
+              {mobileMenuOpen ? (
+                <X aria-hidden="true" className="h-5 w-5" />
               ) : (
-                <PhoneOff
-                  aria-label={locale === 'ar' ? 'استقبال المكالمات مغلق' : 'Calls off'}
-                  className={`h-3.5 w-3.5 ${
-                    isActive('/teacher') ? 'text-stone-300' : 'text-stone-500'
+                <Menu aria-hidden="true" className="h-5 w-5" />
+              )}
+              {user?.role === 'TEACHER' && !mobileMenuOpen && (
+                <span
+                  aria-hidden="true"
+                  className={`absolute -top-1 -end-1 h-3 w-3 rounded-full border-2 border-white ${
+                    isTeacherOnline ? 'bg-green-500' : 'bg-stone-400'
                   }`}
                 />
               )}
-            </Link>
-          )}
-          {user?.role === 'ADMIN' && (
-            <Link
-              href="/admin"
-              aria-current={isActive('/admin') ? 'page' : undefined}
-              className={navLinkClass('/admin')}
-            >
-              <ShieldCheck aria-hidden="true" className="h-4 w-4" />
-              {t(locale, 'adminHub')}
-            </Link>
-          )}
-        </nav>
-
-        <div className="flex items-center gap-2">
-          <AccessibilityMenu />
-          <button
-            type="button"
-            onClick={() => {
-              const nextLoc = locale === 'ar' ? 'en' : 'ar';
-              toggleLocale();
-              announce(
-                nextLoc === 'ar'
-                  ? 'تم تبديل لغة الواجهة إلى العربية'
-                  : 'Interface language switched to English',
-              );
-            }}
-            aria-label={
-              locale === 'ar'
-                ? 'تبديل اللغة إلى الإنجليزية'
-                : 'Switch language to Arabic'
-            }
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full border border-parchment-300 bg-white px-3.5 py-2 text-xs font-bold text-emerald-950 transition hover:border-emerald-800/40 hover:bg-parchment-100"
-          >
-            <Globe aria-hidden="true" className="h-4 w-4 text-emerald-800" />
-            <span>{locale === 'ar' ? 'EN' : 'عربي'}</span>
-          </button>
-
-          {user ? (
-            <div className="flex items-center gap-2">
-              <Link
-                href={
-                  user.role === 'ADMIN'
-                    ? '/admin'
-                    : user.role === 'TEACHER'
-                      ? '/teacher'
-                      : '/dashboard'
-                }
-                aria-label={
-                  locale === 'ar'
-                    ? `حسابي: ${user.name}`
-                    : `My account: ${user.name}`
-                }
-                className="flex min-h-[44px] items-center gap-2 rounded-full border border-parchment-300 bg-white px-3.5 py-2 text-sm font-semibold text-emerald-950 hover:border-emerald-700"
-              >
-                <span
-                  aria-hidden="true"
-                  className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-800/15 text-xs font-bold text-emerald-900"
-                >
-                  {user.name.charAt(0)}
-                </span>
-                <span className="hidden max-w-[130px] truncate sm:inline">{user.name}</span>
-              </Link>
-              <button
-                type="button"
-                onClick={() => {
-                  attemptAction(() => {
-                    logout();
-                    announce(
-                      locale === 'ar' ? 'تم تسجيل الخروج بنجاح' : 'Signed out successfully',
-                    );
-                    router.push('/');
-                  });
-                }}
-                aria-label={t(locale, 'logout')}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-stone-700 transition hover:bg-red-50 hover:text-red-700"
-              >
-                <LogOut aria-hidden="true" className="h-4 w-4" />
-              </button>
-            </div>
-          ) : (
-            <Link
-              href="/auth"
-              className="inline-flex min-h-[44px] items-center rounded-full bg-emerald-800 px-5 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-900"
-            >
-              {locale === 'ar' ? 'الدخول' : 'Sign In'}
-            </Link>
-          )}
+            </button>
+          </div>
         </div>
-      </div>
+      </header>
 
-      {/* Mobile quick nav with BBC 44px+ touch targets */}
-      <nav
-        aria-label={locale === 'ar' ? 'التنقل السريع للجوال' : 'Mobile Navigation'}
-        className="flex items-center justify-around gap-1 border-t border-parchment-200 px-2 py-1.5 md:hidden"
-      >
-        <Link
-          href="/teachers"
-          aria-current={isActive('/teachers') ? 'page' : undefined}
-          className={navLinkClass('/teachers')}
+      {/* Mobile Burger Slide-Over Drawer (< md) */}
+      {mobileMenuOpen && (
+        <div
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMobileMenuOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs lg:hidden"
         >
-          <Users aria-hidden="true" className="h-4 w-4" />
-          {t(locale, 'discoverTeachers')}
-        </Link>
-        {user && (
-          <Link
-            href="/schedule"
-            aria-current={isActive('/schedule') ? 'page' : undefined}
-            className={navLinkClass('/schedule')}
+          <div
+            id="mobile-burger-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={locale === 'ar' ? 'قائمة التنقل' : 'Navigation Menu'}
+            className="flex h-full w-[84%] max-w-xs flex-col justify-between overflow-y-auto bg-parchment-50 p-5 shadow-2xl"
           >
-            <CalendarDays aria-hidden="true" className="h-4 w-4" />
-            {t(locale, 'schedule')}
-          </Link>
-        )}
-        {user && (
-          <Link
-            href="/dashboard"
-            aria-current={isActive('/dashboard') ? 'page' : undefined}
-            className={navLinkClass('/dashboard')}
-          >
-            <Calendar aria-hidden="true" className="h-4 w-4" />
-            {t(locale, 'mySessions')}
-          </Link>
-        )}
-        {user?.role === 'TEACHER' && (
-          <Link
-            href="/teacher"
-            aria-current={isActive('/teacher') ? 'page' : undefined}
-            className={navLinkClass('/teacher')}
-          >
-            <Radio aria-hidden="true" className="h-4 w-4" />
-            {t(locale, 'teacherHub')}
-            {isTeacherOnline ? (
-              <span
-                title={locale === 'ar' ? 'استقبال المكالمات مفتوح' : 'Accepting calls'}
-                aria-label={locale === 'ar' ? 'استقبال المكالمات مفتوح' : 'Accepting calls'}
-                className="h-2.5 w-2.5 rounded-full bg-green-400 animate-pulse"
-              />
-            ) : (
-              <PhoneOff
-                aria-label={locale === 'ar' ? 'استقبال المكالمات مغلق' : 'Calls off'}
-                className={`h-3.5 w-3.5 ${
-                  isActive('/teacher') ? 'text-stone-300' : 'text-stone-500'
-                }`}
-              />
-            )}
-          </Link>
-        )}
-        {user?.role === 'ADMIN' && (
-          <Link
-            href="/admin"
-            aria-current={isActive('/admin') ? 'page' : undefined}
-            className={navLinkClass('/admin')}
-          >
-            <ShieldCheck aria-hidden="true" className="h-4 w-4" />
-            {t(locale, 'adminHub')}
-          </Link>
-        )}
-      </nav>
-    </header>
+            <div>
+              {/* Drawer Header */}
+              <div className="flex items-center justify-between border-b border-parchment-300 pb-4">
+                <div className="flex items-center gap-2.5">
+                  <div
+                    aria-hidden="true"
+                    className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-800 text-gold-400"
+                  >
+                    <BookOpen className="h-4 w-4" />
+                  </div>
+                  <span className="text-base font-bold text-emerald-950">Recitly</span>
+                </div>
+                <button
+                  ref={closeDrawerBtnRef}
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label={locale === 'ar' ? 'إغلاق القائمة' : 'Close menu'}
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-parchment-300 bg-white text-emerald-950 hover:bg-parchment-100"
+                >
+                  <X aria-hidden="true" className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* User Summary Card inside Drawer */}
+              {user && (
+                <div className="mt-4 flex items-center gap-3 rounded-2xl border border-parchment-300 bg-white p-3.5">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-800 text-sm font-bold text-gold-400"
+                  >
+                    {user.name.charAt(0)}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-emerald-950">{user.name}</p>
+                    <p className="truncate text-xs text-stone-600">{user.email}</p>
+                  </div>
+                </div>
+              )}
+
+              {/* Drawer Navigation Links */}
+              <nav
+                aria-label={locale === 'ar' ? 'روابط القائمة الجانبية' : 'Drawer Navigation'}
+                className="mt-4 space-y-1.5"
+              >
+                <Link
+                  href="/teachers"
+                  aria-current={isActive('/teachers') ? 'page' : undefined}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={drawerLinkClass('/teachers')}
+                >
+                  <span className="flex items-center gap-3">
+                    <Users aria-hidden="true" className="h-4 w-4" />
+                    {t(locale, 'discoverTeachers')}
+                  </span>
+                </Link>
+
+                {user && (
+                  <Link
+                    href="/schedule"
+                    aria-current={isActive('/schedule') ? 'page' : undefined}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={drawerLinkClass('/schedule')}
+                  >
+                    <span className="flex items-center gap-3">
+                      <CalendarDays aria-hidden="true" className="h-4 w-4" />
+                      {t(locale, 'schedule')}
+                    </span>
+                  </Link>
+                )}
+
+                {user && (
+                  <Link
+                    href="/dashboard"
+                    aria-current={isActive('/dashboard') ? 'page' : undefined}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={drawerLinkClass('/dashboard')}
+                  >
+                    <span className="flex items-center gap-3">
+                      <Calendar aria-hidden="true" className="h-4 w-4" />
+                      {t(locale, 'mySessions')}
+                    </span>
+                  </Link>
+                )}
+
+                {user?.role === 'TEACHER' && (
+                  <Link
+                    href="/teacher"
+                    aria-current={isActive('/teacher') ? 'page' : undefined}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={drawerLinkClass('/teacher')}
+                  >
+                    <span className="flex items-center gap-3">
+                      <Radio aria-hidden="true" className="h-4 w-4" />
+                      {t(locale, 'teacherHub')}
+                    </span>
+                    {renderTeacherStatusIndicator(isActive('/teacher'))}
+                  </Link>
+                )}
+
+                {user?.role === 'ADMIN' && (
+                  <Link
+                    href="/admin"
+                    aria-current={isActive('/admin') ? 'page' : undefined}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={drawerLinkClass('/admin')}
+                  >
+                    <span className="flex items-center gap-3">
+                      <ShieldCheck aria-hidden="true" className="h-4 w-4" />
+                      {t(locale, 'adminHub')}
+                    </span>
+                  </Link>
+                )}
+              </nav>
+            </div>
+
+            {/* Drawer Footer: Text Zoom + Language + Sign Out / Sign In */}
+            <div className="mt-6 space-y-3 border-t border-parchment-300 pt-4">
+              <div className="flex items-center justify-between gap-2">
+                <AccessibilityMenu />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextLoc = locale === 'ar' ? 'en' : 'ar';
+                    toggleLocale();
+                    announce(
+                      nextLoc === 'ar'
+                        ? 'تم تبديل لغة الواجهة إلى العربية'
+                        : 'Interface language switched to English',
+                    );
+                  }}
+                  aria-label={
+                    locale === 'ar'
+                      ? 'تبديل اللغة إلى الإنجليزية'
+                      : 'Switch language to Arabic'
+                  }
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-parchment-300 bg-white px-4 py-2 text-xs font-bold text-emerald-950"
+                >
+                  <Globe aria-hidden="true" className="h-4 w-4 text-emerald-800" />
+                  <span>{locale === 'ar' ? 'EN' : 'عربي'}</span>
+                </button>
+              </div>
+
+              {user ? (
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-bold text-red-800 transition hover:bg-red-100"
+                >
+                  <LogOut aria-hidden="true" className="h-4 w-4" />
+                  {t(locale, 'logout')}
+                </button>
+              ) : (
+                <Link
+                  href="/auth"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex min-h-[46px] w-full items-center justify-center rounded-2xl bg-emerald-800 px-4 py-2.5 text-sm font-bold text-white shadow-sm"
+                >
+                  {locale === 'ar' ? 'الدخول' : 'Sign In'}
+                </Link>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
