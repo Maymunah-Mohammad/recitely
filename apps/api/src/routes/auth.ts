@@ -159,6 +159,12 @@ authRouter.post('/login', async (req, res) => {
     return res.status(401).json({ error: 'Invalid email or password' });
   }
 
+  if (user.isSuspended) {
+    return res.status(403).json({
+      error: 'تم تعليق هذا الحساب مؤقتاً من قِبل إدارة المنصة، يرجى التواصل مع الدعم',
+    });
+  }
+
   const token = signAuthToken({
     userId: user.id,
     role: user.role as 'STUDENT' | 'TEACHER' | 'ADMIN',
@@ -383,6 +389,12 @@ authRouter.get('/google/callback', async (req, res) => {
         });
       }
       needsOnboarding = !user.onboardingCompleted;
+    }
+
+    if (user.isSuspended) {
+      return res.redirect(
+        `${webOrigin}/auth?oauth_error=${encodeURIComponent('تم تعليق هذا الحساب مؤقتاً من قِبل الإدارة')}`,
+      );
     }
 
     const token = signAuthToken({

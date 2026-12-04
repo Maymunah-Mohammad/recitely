@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { BookOpen, CheckCircle2, Sparkles } from 'lucide-react';
+import { BookOpen, CheckCircle2, ShieldCheck, Sparkles } from 'lucide-react';
 import {
   createRecitlyClient,
   LANGUAGES_LIST,
@@ -487,6 +487,14 @@ function AuthFormInner() {
             {locale === 'ar' ? 'الدخول' : 'Sign In'}
           </h1>
           <p className="mt-1 text-sm text-stone-500">{t(locale, 'brandTagline')}</p>
+          <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-800/20 bg-emerald-50 px-3.5 py-1 text-[11px] font-bold text-emerald-900">
+            <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-emerald-800" />
+            <span>
+              {locale === 'ar'
+                ? 'خصوصية كاملة: لا نسجّل الصوت أو الفيديو في الجلسات إطلاقاً'
+                : 'Full Privacy: We never record session audio or video'}
+            </span>
+          </div>
         </div>
 
         {/* Social Sign-In Buttons (Google & Apple) */}

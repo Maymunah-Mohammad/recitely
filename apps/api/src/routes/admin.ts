@@ -5,14 +5,18 @@ import {
   type AdminOverviewDTO,
   type AdminQualityAlertDTO,
   type AdminSessionAuditDTO,
+  type AdminStudentInsightsSummaryDTO,
+  type AdminStudentItemDTO,
   type AdminTeacherQualityDTO,
   type Gender,
   type LanguageCode,
+  type NoteCategory,
   type QualityAlertCode,
   type ReportReason,
   type ReportStatus,
   type SessionReportDTO,
   type SessionStatus,
+  type StudentActivityStatus,
 } from '@recitly/shared';
 import { getBusyTeacherIds, prisma, serializeSession } from '../db';
 import { requireAdmin, requireAuth } from '../auth';
@@ -108,7 +112,17 @@ adminRouter.get('/overview', async (_req, res) => {
       }),
       prisma.user.findMany({
         where: { role: 'STUDENT' },
-        include: { _count: { select: { studentSessions: true } } },
+        include: {
+          studentSessions: {
+            include: {
+              notes: { select: { category: true } },
+              reports: { select: { reporterRole: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+          },
+          reviewsGiven: { select: { rating: true } },
+          blockedByList: { select: { id: true } },
+        },
         orderBy: { createdAt: 'desc' },
       }),
       prisma.session.findMany({
@@ -178,15 +192,166 @@ adminRouter.get('/overview', async (_req, res) => {
     };
   });
 
-  const students = studentsRaw.map((u) => ({
-    id: u.id,
-    name: u.name,
-    email: u.email,
-    gender: u.gender as Gender,
-    spokenLanguages: parseLangs(u.spokenLanguagesJson, ['ar']),
-    sessionsCount: u._count.studentSessions,
-    createdAt: u.createdAt.toISOString(),
-  }));
+  const nowMs = Date.now();
+  const students: AdminStudentItemDTO[] = studentsRaw.map((u) => {
+    const sList = u.studentSessions;
+    const completed = sList.filter((s) => s.status === 'COMPLETED');
+    const cancelledByStudent = sList.filter(
+      (s) => s.status === 'CANCELLED' && (!s.cancelledById || s.cancelledById === u.id),
+    );
+    const lateCancellations = cancelledByStudent.filter((s) => {
+      if (!s.scheduledAt) return false;
+      const cancelTime = (s.cancelledAt ?? s.endedAt ?? s.updatedAt).getTime();
+      const diffHours = (s.scheduledAt.getTime() - cancelTime) / 3_600_000;
+      return diffHours <= 2; // cancelled within 2 hours of scheduled time (or after)
+    }).length;
+
+    const totalAccounted = completed.length + cancelledByStudent.length;
+    const attendanceRate =
+      totalAccounted > 0 ? Math.round((completed.length / totalAccounted) * 100) : 100;
+
+    // Academic Progress: avg ayahs per completed session & recurring error categories
+    const ayahsCounts = completed.map((s) => {
+      if (s.ayahTo && s.ayahTo >= s.ayahFrom) {
+        return s.ayahTo - s.ayahFrom + 1;
+      }
+      return 7; // sensible baseline when ayahTo wasn't specified
+    });
+    const avgAyahsPerSession =
+      ayahsCounts.length > 0
+        ? Math.round(ayahsCounts.reduce((a, b) => a + b, 0) / ayahsCounts.length)
+        : 0;
+    const totalMinutesCompleted = completed.reduce((acc, s) => acc + s.durationMinutes, 0);
+
+    const errorBreakdown: Record<NoteCategory, number> = {
+      HIFZ: 0,
+      TAJWEED: 0,
+      TASHKEEL: 0,
+      GENERAL: 0,
+    };
+    for (const s of sList) {
+      for (const n of s.notes) {
+        const cat = n.category as NoteCategory;
+        if (cat in errorBreakdown) errorBreakdown[cat] += 1;
+      }
+    }
+    const sortedCats = (Object.entries(errorBreakdown) as Array<[NoteCategory, number]>).sort(
+      (a, b) => b[1] - a[1],
+    );
+    const topErrorCategory = sortedCats[0] && sortedCats[0][1] > 0 ? sortedCats[0][0] : null;
+
+    // Weekly cadence over last 4 weeks
+    const weeksSinceJoin = Math.max(
+      1,
+      Math.min(4, (nowMs - u.createdAt.getTime()) / (7 * 86_400_000)),
+    );
+    const recentCompleted = completed.filter(
+      (s) => nowMs - s.createdAt.getTime() <= 28 * 86_400_000,
+    ).length;
+    const weeklyAvgSessions = Number((recentCompleted / weeksSinceJoin).toFixed(1));
+
+    // Activity & Churn status
+    const hasUpcoming = sList.some(
+      (s) => s.status === 'SCHEDULED' || s.status === 'ACTIVE' || s.status === 'RINGING',
+    );
+    const latestSession = sList[0] ?? null;
+    const lastSessionDate = latestSession
+      ? latestSession.endedAt ?? latestSession.startedAt ?? latestSession.createdAt
+      : null;
+    const daysSinceLastSession = lastSessionDate
+      ? Math.max(0, Math.floor((nowMs - lastSessionDate.getTime()) / 86_400_000))
+      : null;
+    const daysSinceJoined = Math.max(0, Math.floor((nowMs - u.createdAt.getTime()) / 86_400_000));
+
+    let activityStatus: StudentActivityStatus = 'INACTIVE';
+    if (hasUpcoming || (daysSinceLastSession !== null && daysSinceLastSession < 10)) {
+      activityStatus = 'ACTIVE';
+    } else if (daysSinceLastSession !== null && daysSinceLastSession <= 21) {
+      activityStatus = 'AT_RISK';
+    } else if (sList.length === 0 && daysSinceJoined <= 7) {
+      activityStatus = 'NEW';
+    } else {
+      activityStatus = 'INACTIVE';
+    }
+
+    // Teacher switching frequency (last 14 days)
+    const uniqueTeachersAll = new Set(sList.map((s) => s.teacherId)).size;
+    const recentTeachers14d = new Set(
+      sList
+        .filter((s) => nowMs - s.createdAt.getTime() <= 14 * 86_400_000)
+        .map((s) => s.teacherId),
+    ).size;
+    const frequentTeacherSwitcher = recentTeachers14d >= 4;
+
+    // Rating behavior & Safety
+    const reviewsGiven = u.reviewsGiven;
+    const reviewsGivenCount = reviewsGiven.length;
+    const avgRatingGiven =
+      reviewsGivenCount > 0
+        ? Number(
+            (reviewsGiven.reduce((acc, r) => acc + r.rating, 0) / reviewsGivenCount).toFixed(1),
+          )
+        : null;
+    const lowRatingsGivenCount = reviewsGiven.filter((r) => r.rating <= 2).length;
+    const suspiciousRater =
+      lowRatingsGivenCount >= 2 && avgRatingGiven !== null && avgRatingGiven <= 2.5;
+
+    const teacherReportsCount = sList.reduce(
+      (acc, s) => acc + s.reports.filter((r) => r.reporterRole === 'TEACHER').length,
+      0,
+    );
+    const blockedByTeachersCount = u.blockedByList.length;
+
+    return {
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      gender: u.gender as Gender,
+      spokenLanguages: parseLangs(u.spokenLanguagesJson, ['ar']),
+      sessionsCount: sList.length,
+      isSuspended: Boolean(u.isSuspended),
+      activityStatus,
+      lastSessionAt: lastSessionDate ? lastSessionDate.toISOString() : null,
+      daysSinceLastSession,
+      uniqueTeachersCount: uniqueTeachersAll,
+      frequentTeacherSwitcher,
+      completedSessions: completed.length,
+      totalMinutesCompleted,
+      avgAyahsPerSession,
+      weeklyAvgSessions,
+      topErrorCategory,
+      errorBreakdown,
+      attendanceRate,
+      cancelledSessions: cancelledByStudent.length,
+      lateCancellations,
+      reviewsGivenCount,
+      avgRatingGiven,
+      lowRatingsGivenCount,
+      suspiciousRater,
+      teacherReportsCount,
+      blockedByTeachersCount,
+      createdAt: u.createdAt.toISOString(),
+    };
+  });
+
+  const studentInsights: AdminStudentInsightsSummaryDTO = {
+    activeStudents: students.filter((s) => s.activityStatus === 'ACTIVE').length,
+    atRiskStudents: students.filter((s) => s.activityStatus === 'AT_RISK').length,
+    inactiveStudents: students.filter((s) => s.activityStatus === 'INACTIVE').length,
+    newStudents: students.filter((s) => s.activityStatus === 'NEW').length,
+    avgAttendanceRate:
+      students.length > 0
+        ? Math.round(students.reduce((acc, s) => acc + s.attendanceRate, 0) / students.length)
+        : 100,
+    flaggedSafetyStudents: students.filter(
+      (s) =>
+        s.teacherReportsCount > 0 ||
+        s.blockedByTeachersCount > 0 ||
+        s.suspiciousRater ||
+        s.lateCancellations >= 2 ||
+        s.isSuspended,
+    ).length,
+  };
 
   const languageCoverage = LANGUAGES_LIST.map((lang) => ({
     code: lang.code,
@@ -368,6 +533,7 @@ adminRouter.get('/overview', async (_req, res) => {
     languageCoverage,
     teachers,
     students,
+    studentInsights,
     recentSessions: sessionsRaw.map(serializeSession),
     quality: {
       openReportsCount,
@@ -559,6 +725,25 @@ adminRouter.post('/sessions/:id/cancel', async (req, res) => {
     emitTeacherStatusChanged(updated.teacherId, profile.isOnline, busySet.has(updated.teacherId));
   }
   return res.json({ session: dto });
+});
+
+adminRouter.patch('/users/:id/suspend', async (req, res) => {
+  if (req.params.id === req.auth!.userId) {
+    return res.status(400).json({ error: 'لا يمكنك تعليق حساب المدير الحالي' });
+  }
+  const target = await prisma.user.findUnique({ where: { id: req.params.id } });
+  if (!target) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+  if (target.role === 'ADMIN') {
+    return res.status(403).json({ error: 'لا يمكن تعليق حساب مدير آخر' });
+  }
+  const isSuspended = Boolean(req.body?.isSuspended);
+  const updated = await prisma.user.update({
+    where: { id: req.params.id },
+    data: { isSuspended },
+  });
+  return res.json({ isSuspended: updated.isSuspended });
 });
 
 adminRouter.delete('/users/:id', async (req, res) => {

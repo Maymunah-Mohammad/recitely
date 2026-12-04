@@ -19,6 +19,7 @@ model User {
   authProvider        String          @default("LOCAL") // LOCAL | GOOGLE | APPLE
   providerId          String?
   onboardingCompleted Boolean         @default(true)
+  isSuspended         Boolean         @default(false)
   avatarUrl           String?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
@@ -30,6 +31,8 @@ model User {
   reviewsGiven    Review[]        @relation("StudentReviews")
   reviewsReceived Review[]        @relation("TeacherReviews")
   sessionReports  SessionReport[]
+  blockedStudents TeacherBlockedStudent[] @relation("TeacherBlocks")
+  blockedByList   TeacherBlockedStudent[] @relation("StudentBlockedBy")
 }
 
 model TeacherProfile {
@@ -82,6 +85,8 @@ model Session {
   scheduledAt     DateTime?
   startedAt       DateTime?
   endedAt         DateTime?
+  cancelledAt     DateTime?
+  cancelledById   String?
   teacherJoinedAt DateTime?
   studentJoinedAt DateTime?
   durationMinutes Int           @default(20)
@@ -150,4 +155,16 @@ model SessionChatLog {
   senderName String
   text       String
   createdAt  DateTime @default(now())
+}
+
+model TeacherBlockedStudent {
+  id        String   @id @default(cuid())
+  teacherId String
+  teacher   User     @relation("TeacherBlocks", fields: [teacherId], references: [id], onDelete: Cascade)
+  studentId String
+  student   User     @relation("StudentBlockedBy", fields: [studentId], references: [id], onDelete: Cascade)
+  reason    String   @default("")
+  createdAt DateTime @default(now())
+
+  @@unique([teacherId, studentId])
 }

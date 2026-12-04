@@ -1,4 +1,10 @@
-import type { Locale, QualityAlertCode, ReportReason, ReportStatus } from './types';
+import type {
+  Locale,
+  QualityAlertCode,
+  ReportReason,
+  ReportStatus,
+  StudentActivityStatus,
+} from './types';
 
 export const REPORT_REASONS_LIST: Array<{
   code: ReportReason;
@@ -104,6 +110,34 @@ export function getQualityAlertMeta(
       return {
         label: locale === 'ar' ? 'ملغاة أو مرفوضة' : 'Cancelled / Declined',
         cls: 'bg-stone-200 text-stone-800',
+      };
+  }
+}
+
+export function getStudentActivityMeta(
+  status: StudentActivityStatus,
+  locale: Locale,
+): { label: string; cls: string } {
+  switch (status) {
+    case 'ACTIVE':
+      return {
+        label: locale === 'ar' ? 'نشط' : 'Active',
+        cls: 'bg-emerald-100 text-emerald-900',
+      };
+    case 'AT_RISK':
+      return {
+        label: locale === 'ar' ? 'معرض للتسرب' : 'At Risk',
+        cls: 'bg-amber-100 text-amber-950',
+      };
+    case 'INACTIVE':
+      return {
+        label: locale === 'ar' ? 'متوقف' : 'Inactive',
+        cls: 'bg-stone-200 text-stone-700',
+      };
+    case 'NEW':
+      return {
+        label: locale === 'ar' ? 'جديد' : 'New',
+        cls: 'bg-indigo-100 text-indigo-950',
       };
   }
 }

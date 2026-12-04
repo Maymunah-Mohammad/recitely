@@ -263,6 +263,27 @@ export default function MobileSessionRoomScreen() {
     );
   };
 
+  const blockStudent = () => {
+    if (!session) return;
+    Alert.alert(
+      locale === 'ar' ? 'حظر الطالب' : 'Block Student',
+      locale === 'ar'
+        ? 'سيتم إنهاء الجلسة ومنع هذا الطالب من الحجز أو الاتصال بك مجدداً وإبلاغ الإدارة.'
+        : 'This will end the session, block future bookings with you, and notify QA.',
+      [
+        { text: locale === 'ar' ? 'إلغاء' : 'Cancel', style: 'cancel' },
+        {
+          text: locale === 'ar' ? 'حظر' : 'Block',
+          style: 'destructive',
+          onPress: async () => {
+            await api.blockStudentFromSession(session.id);
+            router.back();
+          },
+        },
+      ],
+    );
+  };
+
   if (loading || !session) {
     return <ActivityIndicator color={Colors.emerald} style={{ marginTop: 60 }} />;
   }
@@ -397,6 +418,16 @@ export default function MobileSessionRoomScreen() {
           >
             <Text style={styles.ctrlText}>{locale === 'ar' ? 'إبلاغ' : 'Report'}</Text>
           </TouchableOpacity>
+          {isTeacher && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={locale === 'ar' ? 'حظر الطالب' : 'Block student'}
+              style={[styles.ctrlBtn, { backgroundColor: '#7F1D1D' }]}
+              onPress={blockStudent}
+            >
+              <Text style={styles.ctrlText}>{locale === 'ar' ? 'حظر' : 'Block'}</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel={

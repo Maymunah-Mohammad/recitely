@@ -171,6 +171,35 @@ export default function DashboardPage() {
   const activeSessions = sessions.filter((s) => s.status === 'ACTIVE' || s.status === 'RINGING');
   const upcomingSessions = sessions.filter((s) => s.status === 'SCHEDULED');
   const pastSessions = sessions.filter((s) => s.status === 'COMPLETED');
+  const cancelledSessions = sessions.filter((s) => s.status === 'CANCELLED');
+
+  // Academic Progress Summary for Student motivation
+  const avgAyahsPerSession =
+    pastSessions.length > 0
+      ? Math.round(
+          pastSessions.reduce((acc, s) => {
+            const count = s.ayahTo && s.ayahTo >= s.ayahFrom ? s.ayahTo - s.ayahFrom + 1 : 7;
+            return acc + count;
+          }, 0) / pastSessions.length,
+        )
+      : 0;
+  const attendanceRate =
+    pastSessions.length + cancelledSessions.length > 0
+      ? Math.round(
+          (pastSessions.length / (pastSessions.length + cancelledSessions.length)) * 100,
+        )
+      : 100;
+  const noteCounts: Record<string, number> = { HIFZ: 0, TAJWEED: 0, TASHKEEL: 0, GENERAL: 0 };
+  pastSessions.forEach((s) => {
+    (s.notes ?? []).forEach((n) => {
+      if (n.category in noteCounts) noteCounts[n.category] += 1;
+    });
+  });
+  const topFocusEntry = Object.entries(noteCounts).sort((a, b) => b[1] - a[1])[0];
+  const topFocusMeta =
+    topFocusEntry && topFocusEntry[1] > 0
+      ? getNoteCategoryMeta(topFocusEntry[0] as 'HIFZ' | 'TAJWEED' | 'TASHKEEL' | 'GENERAL')
+      : null;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
@@ -194,25 +223,64 @@ export default function DashboardPage() {
         </Link>
       </div>
 
-      {/* Stats Summary */}
-      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-parchment-300 bg-white p-5">
-          <p className="text-xs font-semibold text-stone-500">{t(locale, 'upcomingSessions')}</p>
+      {/* Motivational Student Academic Progress Summary */}
+      <section
+        aria-label={locale === 'ar' ? 'ملخص تقدمك القرآني' : 'Your Quran Progress Summary'}
+        className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4"
+      >
+        <div className="rounded-2xl border border-parchment-300 bg-white p-4 shadow-xs">
+          <p className="text-[11px] font-semibold text-stone-500">{t(locale, 'upcomingSessions')}</p>
           <p className="mt-1 text-2xl font-bold text-emerald-950">{upcomingSessions.length}</p>
-        </div>
-        <div className="rounded-2xl border border-parchment-300 bg-white p-5">
-          <p className="text-xs font-semibold text-stone-500">{t(locale, 'pastSessions')}</p>
-          <p className="mt-1 text-2xl font-bold text-emerald-800">{pastSessions.length}</p>
-        </div>
-        <div className="rounded-2xl border border-parchment-300 bg-white p-5">
-          <p className="text-xs font-semibold text-stone-500">
-            {locale === 'ar' ? 'إجمالي دقائق التلاوة' : 'Total Recitation Minutes'}
+          <p className="mt-0.5 text-[11px] text-stone-600">
+            {locale === 'ar'
+              ? `نسبة التزامك: ${attendanceRate}%`
+              : `Attendance: ${attendanceRate}%`}
           </p>
-          <p className="mt-1 text-2xl font-bold text-gold-600">
+        </div>
+        <div className="rounded-2xl border border-parchment-300 bg-white p-4 shadow-xs">
+          <p className="text-[11px] font-semibold text-stone-500">{t(locale, 'pastSessions')}</p>
+          <p className="mt-1 text-2xl font-bold text-emerald-800">{pastSessions.length}</p>
+          <p className="mt-0.5 text-[11px] text-stone-600">
             {pastSessions.reduce((acc, s) => acc + s.durationMinutes, 0)} {t(locale, 'minutes')}
           </p>
         </div>
-      </div>
+        <div className="rounded-2xl border border-parchment-300 bg-white p-4 shadow-xs">
+          <p className="text-[11px] font-semibold text-stone-500">
+            {locale === 'ar' ? 'معدل إنجازك' : 'Avg. Progress'}
+          </p>
+          <p className="mt-1 text-2xl font-bold text-gold-600">
+            {avgAyahsPerSession > 0
+              ? locale === 'ar'
+                ? `${avgAyahsPerSession} آية`
+                : `${avgAyahsPerSession} ayahs`
+              : '—'}
+          </p>
+          <p className="mt-0.5 text-[11px] text-stone-600">
+            {locale === 'ar' ? 'متوسط الإنجاز في الجلسة' : 'Average per lesson'}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-emerald-800/20 bg-emerald-50/70 p-4 shadow-xs">
+          <p className="text-[11px] font-semibold text-emerald-900">
+            {locale === 'ar' ? 'مجال التركيز القادم' : 'Next Focus Area'}
+          </p>
+          <p className="mt-1 text-lg font-extrabold text-emerald-950">
+            {topFocusMeta
+              ? topFocusMeta[locale]
+              : locale === 'ar'
+                ? 'استمر في التلاوة!'
+                : 'Keep Reciting!'}
+          </p>
+          <p className="mt-0.5 text-[11px] text-emerald-900/80">
+            {topFocusMeta
+              ? locale === 'ar'
+                ? 'بناءً على ملاحظات معلميك'
+                : 'Based on teacher notes'
+              : locale === 'ar'
+                ? 'ستظهر توصياتك بعد جلساتك'
+                : 'Tips appear after lessons'}
+          </p>
+        </div>
+      </section>
 
       {/* Student Spoken Languages Selector */}
       <section

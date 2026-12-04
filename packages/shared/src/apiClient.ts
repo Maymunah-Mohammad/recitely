@@ -249,6 +249,15 @@ export function createRecitlyClient(config: RecitlyClientConfig) {
         body: JSON.stringify(payload),
       });
     },
+    blockStudentFromSession(sessionId: string, reason?: string) {
+      return request<{ blocked: boolean; session: SessionDTO }>(
+        `/api/sessions/${sessionId}/block-student`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ reason: reason ?? '' }),
+        },
+      );
+    },
 
     // Admin
     getAdminOverview() {
@@ -286,6 +295,12 @@ export function createRecitlyClient(config: RecitlyClientConfig) {
     adminDeleteUser(userId: string) {
       return request<{ deleted: boolean }>(`/api/admin/users/${userId}`, {
         method: 'DELETE',
+      });
+    },
+    adminSetUserSuspended(userId: string, isSuspended: boolean) {
+      return request<{ isSuspended: boolean }>(`/api/admin/users/${userId}/suspend`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isSuspended }),
       });
     },
   };

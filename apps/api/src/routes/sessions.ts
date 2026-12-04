@@ -108,11 +108,31 @@ sessionsRouter.post('/', requireAuth, async (req, res) => {
     return res.status(404).json({ error: 'Teacher not found' });
   }
 
-  // Enforce teacher accepted student languages compatibility
-  const studentUser = await prisma.user.findUnique({
-    where: { id: req.auth!.userId },
-    select: { spokenLanguagesJson: true },
-  });
+  // Enforce suspension, teacher-block, and accepted student languages compatibility
+  const [studentUser, existingBlock] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: req.auth!.userId },
+      select: { spokenLanguagesJson: true, isSuspended: true },
+    }),
+    prisma.teacherBlockedStudent.findUnique({
+      where: {
+        teacherId_studentId: {
+          teacherId: teacher.id,
+          studentId: req.auth!.userId,
+        },
+      },
+    }),
+  ]);
+  if (studentUser?.isSuspended) {
+    return res.status(403).json({
+      error: 'تم تعليق حسابك مؤقتاً من قِبل الإدارة ولا يمكنك حجز جلسات حالياً',
+    });
+  }
+  if (existingBlock) {
+    return res.status(403).json({
+      error: 'عذراً، لا يمكنك حجز أو بدء جلسة مع هذا المعلم حالياً',
+    });
+  }
   const parseLangs = (raw: string | null | undefined, fallback: LanguageCode[]): LanguageCode[] => {
     try {
       const arr = JSON.parse(raw || '[]');
@@ -290,9 +310,15 @@ sessionsRouter.post('/:id/cancel', requireAuth, async (req, res) => {
     return res.status(403).json({ error: 'Not authorized' });
   }
 
+  const now = new Date();
   const session = await prisma.session.update({
     where: { id: existing.id },
-    data: { status: 'CANCELLED', endedAt: new Date() },
+    data: {
+      status: 'CANCELLED',
+      endedAt: now,
+      cancelledAt: now,
+      cancelledById: req.auth!.userId,
+    },
     include: sessionInclude,
   });
 
@@ -567,4 +593,72 @@ sessionsRouter.post('/:id/report', requireAuth, async (req, res) => {
       },
     },
   });
+});
+
+// Teacher Safety: Instantly block a student from future sessions + notify Admin QA
+sessionsRouter.post('/:id/block-student', requireAuth, async (req, res) => {
+  const existing = await prisma.session.findUnique({ where: { id: req.params.id } });
+  if (!existing) return res.status(404).json({ error: 'Session not found' });
+  if (existing.teacherId !== req.auth!.userId) {
+    return res.status(403).json({ error: 'Only the session teacher can block this student' });
+  }
+
+  const reason =
+    typeof req.body?.reason === 'string' && req.body.reason.trim()
+      ? req.body.reason.trim().slice(0, 500)
+      : 'حظر فوري من المعلم بسبب سلوك غير مناسب أثناء الجلسة';
+
+  await prisma.teacherBlockedStudent.upsert({
+    where: {
+      teacherId_studentId: {
+        teacherId: existing.teacherId,
+        studentId: existing.studentId,
+      },
+    },
+    update: { reason },
+    create: {
+      teacherId: existing.teacherId,
+      studentId: existing.studentId,
+      reason,
+    },
+  });
+
+  // Also log a behavioral report for Admin visibility
+  await prisma.sessionReport.create({
+    data: {
+      sessionId: existing.id,
+      reporterId: existing.teacherId,
+      reporterRole: 'TEACHER',
+      reason: 'INAPPROPRIATE_BEHAVIOR',
+      details: `[حظر فوري من المعلم] ${reason}`,
+      status: 'OPEN',
+    },
+  });
+
+  const now = new Date();
+  const shouldCancel =
+    existing.status === 'ACTIVE' ||
+    existing.status === 'RINGING' ||
+    existing.status === 'SCHEDULED';
+
+  const updated = shouldCancel
+    ? await prisma.session.update({
+        where: { id: existing.id },
+        data: {
+          status: 'CANCELLED',
+          endedAt: now,
+          cancelledAt: now,
+          cancelledById: existing.teacherId,
+        },
+        include: sessionInclude,
+      })
+    : await prisma.session.findUniqueOrThrow({
+        where: { id: existing.id },
+        include: sessionInclude,
+      });
+
+  const dto = serializeSession(updated);
+  emitSessionUpdated(dto);
+  await syncTeacherBusyBroadcast(existing.teacherId);
+  return res.json({ blocked: true, session: dto });
 });

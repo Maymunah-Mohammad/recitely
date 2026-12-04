@@ -297,6 +297,8 @@ export interface AdminTeacherItemDTO {
   createdAt: string;
 }
 
+export type StudentActivityStatus = 'ACTIVE' | 'AT_RISK' | 'INACTIVE' | 'NEW';
+
 export interface AdminStudentItemDTO {
   id: string;
   name: string;
@@ -304,7 +306,40 @@ export interface AdminStudentItemDTO {
   gender: Gender;
   spokenLanguages: LanguageCode[];
   sessionsCount: number;
+  isSuspended: boolean;
+  // 1. Activity & Churn Prevention
+  activityStatus: StudentActivityStatus;
+  lastSessionAt: string | null;
+  daysSinceLastSession: number | null;
+  uniqueTeachersCount: number;
+  frequentTeacherSwitcher: boolean;
+  // 2. Academic Progress
+  completedSessions: number;
+  totalMinutesCompleted: number;
+  avgAyahsPerSession: number;
+  weeklyAvgSessions: number;
+  topErrorCategory: NoteCategory | null;
+  errorBreakdown: Record<NoteCategory, number>;
+  // 3. Safety & Fairness (Protecting Teachers)
+  attendanceRate: number; // 0..100
+  cancelledSessions: number;
+  lateCancellations: number;
+  reviewsGivenCount: number;
+  avgRatingGiven: number | null;
+  lowRatingsGivenCount: number;
+  suspiciousRater: boolean;
+  teacherReportsCount: number;
+  blockedByTeachersCount: number;
   createdAt: string;
+}
+
+export interface AdminStudentInsightsSummaryDTO {
+  activeStudents: number;
+  atRiskStudents: number;
+  inactiveStudents: number;
+  newStudents: number;
+  avgAttendanceRate: number;
+  flaggedSafetyStudents: number;
 }
 
 export interface AdminOverviewDTO {
@@ -322,6 +357,7 @@ export interface AdminOverviewDTO {
   languageCoverage: AdminLanguageCoverageDTO[];
   teachers: AdminTeacherItemDTO[];
   students: AdminStudentItemDTO[];
+  studentInsights: AdminStudentInsightsSummaryDTO;
   recentSessions: SessionDTO[];
   quality: {
     openReportsCount: number;

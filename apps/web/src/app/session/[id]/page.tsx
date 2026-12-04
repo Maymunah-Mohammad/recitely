@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
   Award,
+  Ban,
   BookOpen,
   Check,
   CheckCircle2,
@@ -136,6 +137,7 @@ export default function SessionRoomPage() {
   const [reportDetails, setReportDetails] = useState('');
   const [submittingReport, setSubmittingReport] = useState(false);
   const [reportSubmittedMsg, setReportSubmittedMsg] = useState<string | null>(null);
+  const [blockingStudent, setBlockingStudent] = useState(false);
 
   const fetchSession = useCallback(async () => {
     if (!sessionId) return;
@@ -683,6 +685,27 @@ export default function SessionRoomPage() {
     }
   };
 
+  const handleTeacherBlockStudent = async () => {
+    if (!session || blockingStudent) return;
+    const confirmed = window.confirm(
+      locale === 'ar'
+        ? `هل أنت متأكد من حظر "${peerName}"؟ سيتم إنهاء الجلسة ومنع هذا الطالب من الحجز أو الاتصال بك مجدداً وإبلاغ إدارة الجودة.`
+        : `Block "${peerName}"? This will end the session, prevent future bookings with you, and notify Quality Assurance.`,
+    );
+    if (!confirmed) return;
+    setBlockingStudent(true);
+    try {
+      await api.blockStudentFromSession(session.id);
+      announce(
+        locale === 'ar' ? 'تم حظر الطالب وإبلاغ إدارة الجودة' : 'Student blocked and QA notified',
+        'assertive',
+      );
+      router.push('/teacher');
+    } finally {
+      setBlockingStudent(false);
+    }
+  };
+
   const handleTeacherCompleteSession = async () => {
     if (!session) return;
     await api.completeSession(session.id, {
@@ -987,6 +1010,22 @@ export default function SessionRoomPage() {
               {locale === 'ar' ? 'إبلاغ' : 'Report'}
             </span>
           </button>
+
+          {isTeacher && (
+            <button
+              type="button"
+              disabled={blockingStudent}
+              onClick={handleTeacherBlockStudent}
+              aria-label={locale === 'ar' ? 'حظر الطالب فوراً' : 'Block student'}
+              title={locale === 'ar' ? 'حظر الطالب وإبلاغ الإدارة' : 'Block student & notify QA'}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-red-900/60 px-3 py-2 text-xs font-bold text-red-100 transition hover:bg-red-800 disabled:opacity-50"
+            >
+              <Ban aria-hidden="true" className="h-4 w-4" />
+              <span className="hidden md:inline">
+                {locale === 'ar' ? 'حظر' : 'Block'}
+              </span>
+            </button>
+          )}
 
           <button
             type="button"

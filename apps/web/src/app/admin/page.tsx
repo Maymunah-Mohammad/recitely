@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   AlertTriangle,
   Award,
+  Ban,
   Calendar,
   CheckCircle2,
   ClipboardCheck,
@@ -32,6 +33,7 @@ import {
   getQualityAlertMeta,
   getReportReasonLabel,
   getReportStatusMeta,
+  getStudentActivityMeta,
   getSurahMeta,
   t,
   type AdminOverviewDTO,
@@ -49,6 +51,9 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<AdminTab>('quality');
   const [reportFilter, setReportFilter] = useState<'ALL' | 'OPEN' | 'CLOSED'>('ALL');
+  const [studentFilter, setStudentFilter] = useState<
+    'ALL' | 'ACTIVE' | 'AT_RISK' | 'INACTIVE' | 'SAFETY'
+  >('ALL');
   const [reportNotesDraft, setReportNotesDraft] = useState<Record<string, string>>({});
   const [search, setSearch] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -95,11 +100,27 @@ export default function AdminDashboardPage() {
   const filteredStudents = useMemo(() => {
     if (!overview) return [];
     const q = search.trim().toLowerCase();
-    if (!q) return overview.students;
-    return overview.students.filter(
-      (st) => st.name.toLowerCase().includes(q) || st.email.toLowerCase().includes(q),
-    );
-  }, [overview, search]);
+    return overview.students.filter((st) => {
+      if (q && !st.name.toLowerCase().includes(q) && !st.email.toLowerCase().includes(q)) {
+        return false;
+      }
+      if (studentFilter === 'ACTIVE') return st.activityStatus === 'ACTIVE';
+      if (studentFilter === 'AT_RISK') return st.activityStatus === 'AT_RISK';
+      if (studentFilter === 'INACTIVE') {
+        return st.activityStatus === 'INACTIVE' || st.activityStatus === 'NEW';
+      }
+      if (studentFilter === 'SAFETY') {
+        return (
+          st.teacherReportsCount > 0 ||
+          st.blockedByTeachersCount > 0 ||
+          st.suspiciousRater ||
+          st.lateCancellations >= 2 ||
+          st.isSuspended
+        );
+      }
+      return true;
+    });
+  }, [overview, search, studentFilter]);
 
   const filteredReports = useMemo(() => {
     if (!overview) return [];
@@ -181,6 +202,26 @@ export default function AdminDashboardPage() {
     try {
       await api.adminDeleteUser(userId);
       announce(locale === 'ar' ? `تم حذف حساب ${name}` : `Deleted ${name}`, 'polite');
+      await loadOverview();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleToggleSuspend = async (userId: string, nextVal: boolean, name: string) => {
+    setBusyId(userId);
+    try {
+      await api.adminSetUserSuspended(userId, nextVal);
+      announce(
+        nextVal
+          ? locale === 'ar'
+            ? `تم تعليق حساب ${name}`
+            : `Suspended ${name}`
+          : locale === 'ar'
+            ? `تم إعادة تفعيل حساب ${name}`
+            : `Reactivated ${name}`,
+        'polite',
+      );
       await loadOverview();
     } finally {
       setBusyId(null);
@@ -935,39 +976,280 @@ export default function AdminDashboardPage() {
             </div>
           )}
 
-          {/* STUDENTS TAB */}
+          {/* STUDENTS TAB — Focused on Activity/Churn, Attendance Commitment, Academic Progress & Safety */}
           {activeTab === 'students' && (
-            <div className="space-y-3">
-              {filteredStudents.map((st) => (
-                <div
-                  key={st.id}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-parchment-300 bg-white p-4 shadow-sm"
-                >
-                  <div>
-                    <p className="text-sm font-bold text-emerald-950">{st.name}</p>
-                    <p className="mt-0.5 text-xs text-stone-600">
-                      {st.email} • {st.sessionsCount} {t(locale, 'sessionsCount')}
-                    </p>
-                    <p className="mt-1 text-xs font-semibold text-indigo-900">
-                      {locale === 'ar' ? 'اللغات: ' : 'Languages: '}
-                      {st.spokenLanguages
-                        .map((l) => getLanguageLabel(l, locale))
-                        .join(locale === 'ar' ? '، ' : ', ')}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={busyId === st.id}
-                    aria-label={locale === 'ar' ? `حذف ${st.name}` : `Delete ${st.name}`}
-                    onClick={() => handleDeleteUser(st.id, st.name)}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-100"
-                  >
-                    <Trash2 aria-hidden="true" className="h-4 w-4" />
-                    {locale === 'ar' ? 'حذف' : 'Delete'}
-                  </button>
+            <div className="space-y-4">
+              {/* Student Insights Strip + Filter Pills */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-parchment-300 bg-white p-4 shadow-sm">
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 font-bold text-emerald-900">
+                    {locale === 'ar'
+                      ? `نشط: ${overview.studentInsights.activeStudents}`
+                      : `Active: ${overview.studentInsights.activeStudents}`}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 font-bold text-amber-950">
+                    {locale === 'ar'
+                      ? `معرض للتسرب: ${overview.studentInsights.atRiskStudents}`
+                      : `At Risk: ${overview.studentInsights.atRiskStudents}`}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-stone-200 px-3 py-1 font-bold text-stone-700">
+                    {locale === 'ar'
+                      ? `متوقف: ${overview.studentInsights.inactiveStudents}`
+                      : `Inactive: ${overview.studentInsights.inactiveStudents}`}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 font-bold text-indigo-950">
+                    {locale === 'ar'
+                      ? `متوسط الحضور: ${overview.studentInsights.avgAttendanceRate}%`
+                      : `Avg Attendance: ${overview.studentInsights.avgAttendanceRate}%`}
+                  </span>
+                  {overview.studentInsights.flaggedSafetyStudents > 0 && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-red-100 px-3 py-1 font-bold text-red-900">
+                      <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5" />
+                      {locale === 'ar'
+                        ? `تنبيهات أمان: ${overview.studentInsights.flaggedSafetyStudents}`
+                        : `Safety Alerts: ${overview.studentInsights.flaggedSafetyStudents}`}
+                    </span>
+                  )}
                 </div>
-              ))}
+
+                <div className="flex flex-wrap gap-1 rounded-xl bg-parchment-100 p-1">
+                  {(
+                    [
+                      { id: 'ALL', ar: 'الكل', en: 'All' },
+                      { id: 'ACTIVE', ar: 'نشط', en: 'Active' },
+                      { id: 'AT_RISK', ar: 'معرض للتسرب', en: 'At Risk' },
+                      { id: 'INACTIVE', ar: 'متوقف', en: 'Inactive' },
+                      { id: 'SAFETY', ar: 'تنبيهات أمان', en: 'Safety' },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setStudentFilter(f.id)}
+                      className={`min-h-[34px] rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                        studentFilter === f.id
+                          ? 'bg-emerald-800 text-white'
+                          : 'text-stone-700 hover:bg-white'
+                      }`}
+                    >
+                      {f[locale]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredStudents.length === 0 ? (
+                <p className="rounded-2xl border border-parchment-300 bg-white py-10 text-center text-xs font-semibold text-stone-500">
+                  {locale === 'ar' ? 'لا يوجد طلاب مطابقون للتصفية الحالية.' : 'No students match this filter.'}
+                </p>
+              ) : (
+                filteredStudents.map((st) => {
+                  const actMeta = getStudentActivityMeta(st.activityStatus, locale);
+                  const topErrMeta = st.topErrorCategory
+                    ? getNoteCategoryMeta(st.topErrorCategory)
+                    : null;
+                  const approxPages =
+                    st.avgAyahsPerSession > 0
+                      ? Number((st.avgAyahsPerSession / 15).toFixed(1))
+                      : 0;
+
+                  return (
+                    <div
+                      key={st.id}
+                      className={`rounded-2xl border bg-white p-4 shadow-sm ${
+                        st.isSuspended
+                          ? 'border-red-300 bg-red-50/30'
+                          : st.activityStatus === 'AT_RISK'
+                            ? 'border-amber-300'
+                            : 'border-parchment-300'
+                      }`}
+                    >
+                      {/* Header Row: Name + Activity Badge + Actions */}
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-bold text-emerald-950">{st.name}</p>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${actMeta.cls}`}
+                            >
+                              {actMeta.label}
+                            </span>
+                            {st.isSuspended && (
+                              <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-[10px] font-bold text-white">
+                                {locale === 'ar' ? 'حساب معلّق' : 'Suspended'}
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 text-xs text-stone-600">
+                            {st.email} •{' '}
+                            {st.spokenLanguages
+                              .map((l) => getLanguageLabel(l, locale))
+                              .join(locale === 'ar' ? '، ' : ', ')}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={busyId === st.id}
+                            onClick={() => handleToggleSuspend(st.id, !st.isSuspended, st.name)}
+                            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                              st.isSuspended
+                                ? 'bg-emerald-800 text-white hover:bg-emerald-900'
+                                : 'border border-amber-400 bg-amber-50 text-amber-950 hover:bg-amber-100'
+                            }`}
+                          >
+                            <Ban aria-hidden="true" className="h-3.5 w-3.5" />
+                            {st.isSuspended
+                              ? locale === 'ar'
+                                ? 'إعادة تفعيل'
+                                : 'Reactivate'
+                              : locale === 'ar'
+                                ? 'تعليق الحساب'
+                                : 'Suspend'}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={busyId === st.id}
+                            aria-label={locale === 'ar' ? `حذف ${st.name}` : `Delete ${st.name}`}
+                            onClick={() => handleDeleteUser(st.id, st.name)}
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100"
+                          >
+                            <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                            {locale === 'ar' ? 'حذف' : 'Delete'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* 3 Primary Indicators: Activity, Attendance Commitment, Academic Progress */}
+                      <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                        {/* 1. Activity & Churn */}
+                        <div className="rounded-xl border border-parchment-200 bg-parchment-50/70 p-3">
+                          <p className="text-[10px] font-bold text-stone-500">
+                            {locale === 'ar' ? 'حالة النشاط والانتظام' : 'Activity & Cadence'}
+                          </p>
+                          <p className="mt-1 text-xs font-extrabold text-emerald-950">
+                            {st.lastSessionAt
+                              ? st.daysSinceLastSession === 0
+                                ? locale === 'ar'
+                                  ? 'آخر جلسة: اليوم'
+                                  : 'Last session: Today'
+                                : locale === 'ar'
+                                  ? `آخر جلسة: قبل ${st.daysSinceLastSession} يوم`
+                                  : `Last session: ${st.daysSinceLastSession}d ago`
+                              : locale === 'ar'
+                                ? 'لم يبدأ جلسات بعد'
+                                : 'No sessions yet'}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-stone-600">
+                            {locale === 'ar'
+                              ? `${st.weeklyAvgSessions} جلسة/أسبوع • ${st.uniqueTeachersCount} معلم`
+                              : `${st.weeklyAvgSessions} sess/wk • ${st.uniqueTeachersCount} teachers`}
+                          </p>
+                        </div>
+
+                        {/* 2. Attendance Commitment */}
+                        <div className="rounded-xl border border-parchment-200 bg-parchment-50/70 p-3">
+                          <p className="text-[10px] font-bold text-stone-500">
+                            {locale === 'ar' ? 'معدل الالتزام بالحضور' : 'Attendance Rate'}
+                          </p>
+                          <p className="mt-1 text-xs font-extrabold text-emerald-950">
+                            {st.attendanceRate}%{' '}
+                            <span className="font-semibold text-stone-600">
+                              ({st.completedSessions}{' '}
+                              {locale === 'ar' ? 'مكتملة' : 'done'} / {st.cancelledSessions}{' '}
+                              {locale === 'ar' ? 'ملغاة' : 'cancel'})
+                            </span>
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-stone-600">
+                            {st.lateCancellations > 0
+                              ? locale === 'ar'
+                                ? `⚠ إلغاء متأخر: ${st.lateCancellations}`
+                                : `⚠ Late cancels: ${st.lateCancellations}`
+                              : locale === 'ar'
+                                ? 'لا توجد إلغاءات متأخرة'
+                                : 'No late cancellations'}
+                          </p>
+                        </div>
+
+                        {/* 3. Academic Progress */}
+                        <div className="rounded-xl border border-parchment-200 bg-parchment-50/70 p-3">
+                          <p className="text-[10px] font-bold text-stone-500">
+                            {locale === 'ar' ? 'متوسط الإنجاز والتقدم' : 'Academic Progress'}
+                          </p>
+                          <p className="mt-1 text-xs font-extrabold text-emerald-950">
+                            {st.avgAyahsPerSession > 0
+                              ? locale === 'ar'
+                                ? `~${st.avgAyahsPerSession} آية/جلسة (~${approxPages} وجه)`
+                                : `~${st.avgAyahsPerSession} ayahs/sess (~${approxPages} pg)`
+                              : locale === 'ar'
+                                ? 'بانتظار إكمال أول جلسة'
+                                : 'Awaiting first completed lesson'}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-stone-600">
+                            {topErrMeta
+                              ? locale === 'ar'
+                                ? `أكثر نقطة تركيز: ${topErrMeta.ar} (${st.errorBreakdown[st.topErrorCategory!]})`
+                                : `Top focus area: ${topErrMeta.en} (${st.errorBreakdown[st.topErrorCategory!]})`
+                              : locale === 'ar'
+                                ? `${st.totalMinutesCompleted} دقيقة تلاوة إجمالاً`
+                                : `${st.totalMinutesCompleted} total minutes`}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Safety, Fairness & Churn Alerts (Shown only when relevant) */}
+                      {(st.frequentTeacherSwitcher ||
+                        st.suspiciousRater ||
+                        st.teacherReportsCount > 0 ||
+                        st.blockedByTeachersCount > 0 ||
+                        st.avgRatingGiven !== null) && (
+                        <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px]">
+                          {st.avgRatingGiven !== null && (
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 font-bold ${
+                                st.suspiciousRater
+                                  ? 'bg-red-100 text-red-900'
+                                  : 'bg-parchment-100 text-stone-700'
+                              }`}
+                            >
+                              {st.suspiciousRater
+                                ? locale === 'ar'
+                                  ? `⚠ تقييمات منخفضة متكررة (متوسط ★${st.avgRatingGiven} من ${st.reviewsGivenCount})`
+                                  : `⚠ Frequent low ratings (avg ★${st.avgRatingGiven})`
+                                : locale === 'ar'
+                                  ? `متوسط تقييماته للمعلمين: ★${st.avgRatingGiven} (${st.reviewsGivenCount})`
+                                  : `Avg rating given: ★${st.avgRatingGiven} (${st.reviewsGivenCount})`}
+                            </span>
+                          )}
+                          {st.frequentTeacherSwitcher && (
+                            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-bold text-amber-950">
+                              {locale === 'ar'
+                                ? `⚠ تغيير متكرر للمعلمين (${st.uniqueTeachersCount}) — يحتاج توجيهاً`
+                                : `⚠ Frequent teacher switcher (${st.uniqueTeachersCount})`}
+                            </span>
+                          )}
+                          {st.teacherReportsCount > 0 && (
+                            <span className="rounded-full bg-red-100 px-2.5 py-0.5 font-bold text-red-900">
+                              {locale === 'ar'
+                                ? `بلاغات من المعلمين: ${st.teacherReportsCount}`
+                                : `Teacher reports: ${st.teacherReportsCount}`}
+                            </span>
+                          )}
+                          {st.blockedByTeachersCount > 0 && (
+                            <span className="rounded-full bg-red-100 px-2.5 py-0.5 font-bold text-red-900">
+                              {locale === 'ar'
+                                ? `محظور لدى ${st.blockedByTeachersCount} معلم`
+                                : `Blocked by ${st.blockedByTeachersCount} teacher(s)`}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
             </div>
           )}
 
