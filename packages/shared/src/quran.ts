@@ -4,8 +4,11 @@ import type {
   Locale,
   NoteCategory,
   RiwayahCode,
+  SessionDTO,
   SessionGoalStepDTO,
   SpecialtyCode,
+  StudentMushafMapDTO,
+  SurahMasteryItemDTO,
   TajweedRuleCode,
 } from './types';
 
@@ -859,6 +862,275 @@ export const BUILTIN_SURAH_VERSES: Record<number, AyahItem[]> = {
 
 export function getSurahMeta(surahNumber: number): SurahMeta {
   return SURAHS.find((s) => s.number === surahNumber) ?? SURAHS[0];
+}
+
+// Standard Madinah Mushaf mapping: which Surahs appear in each Juz (1..30)
+export const JUZ_SURAH_RANGES: Array<{ juz: number; fromSurah: number; toSurah: number }> = [
+  { juz: 1, fromSurah: 1, toSurah: 2 },
+  { juz: 2, fromSurah: 2, toSurah: 2 },
+  { juz: 3, fromSurah: 2, toSurah: 3 },
+  { juz: 4, fromSurah: 3, toSurah: 4 },
+  { juz: 5, fromSurah: 4, toSurah: 4 },
+  { juz: 6, fromSurah: 4, toSurah: 5 },
+  { juz: 7, fromSurah: 5, toSurah: 6 },
+  { juz: 8, fromSurah: 6, toSurah: 7 },
+  { juz: 9, fromSurah: 7, toSurah: 8 },
+  { juz: 10, fromSurah: 8, toSurah: 9 },
+  { juz: 11, fromSurah: 9, toSurah: 11 },
+  { juz: 12, fromSurah: 11, toSurah: 12 },
+  { juz: 13, fromSurah: 12, toSurah: 14 },
+  { juz: 14, fromSurah: 15, toSurah: 16 },
+  { juz: 15, fromSurah: 17, toSurah: 18 },
+  { juz: 16, fromSurah: 18, toSurah: 20 },
+  { juz: 17, fromSurah: 21, toSurah: 22 },
+  { juz: 18, fromSurah: 23, toSurah: 25 },
+  { juz: 19, fromSurah: 25, toSurah: 27 },
+  { juz: 20, fromSurah: 27, toSurah: 29 },
+  { juz: 21, fromSurah: 29, toSurah: 33 },
+  { juz: 22, fromSurah: 33, toSurah: 36 },
+  { juz: 23, fromSurah: 36, toSurah: 39 },
+  { juz: 24, fromSurah: 39, toSurah: 41 },
+  { juz: 25, fromSurah: 41, toSurah: 45 },
+  { juz: 26, fromSurah: 46, toSurah: 51 },
+  { juz: 27, fromSurah: 51, toSurah: 57 },
+  { juz: 28, fromSurah: 58, toSurah: 66 },
+  { juz: 29, fromSurah: 67, toSurah: 77 },
+  { juz: 30, fromSurah: 78, toSurah: 114 },
+];
+
+export function getJuzNumbersForSurah(surahNumber: number): number[] {
+  const result: number[] = [];
+  for (const item of JUZ_SURAH_RANGES) {
+    if (surahNumber >= item.fromSurah && surahNumber <= item.toSurah) {
+      result.push(item.juz);
+    }
+  }
+  return result.length > 0 ? result : [1];
+}
+
+const RIWAYAH_KEYWORDS: Array<{ code: RiwayahCode; keywords: string[] }> = [
+  { code: 'WARSH', keywords: ['ورش', 'warsh'] },
+  { code: 'QALUN', keywords: ['قالون', 'qalun'] },
+  { code: 'SHUBAH', keywords: ['شعبة', 'شعبه', 'shubah'] },
+  { code: 'DURI', keywords: ['الدوري', 'duri'] },
+  { code: 'SUSI', keywords: ['السوسي', 'susi'] },
+  { code: 'KHALAF', keywords: ['خلف', 'khalaf'] },
+  { code: 'KHALLAD', keywords: ['خلاد', 'khallad'] },
+  { code: 'BAZZI', keywords: ['البزي', 'bazzi'] },
+  { code: 'QUNBUL', keywords: ['قنبل', 'qunbul'] },
+  { code: 'HAFS', keywords: ['حفص', 'hafs'] },
+];
+
+export function buildStudentMushafMap(sessions: SessionDTO[]): StudentMushafMapDTO {
+  const completed = sessions.filter((s) => s.status === 'COMPLETED');
+  const bySurah = new Map<number, SessionDTO[]>();
+  for (const s of completed) {
+    const list = bySurah.get(s.surahNumber) ?? [];
+    list.push(s);
+    bySurah.set(s.surahNumber, list);
+  }
+
+  const allRiwayat = new Set<RiwayahCode>();
+  let surahsStarted = 0;
+  let surahsHifz = 0;
+  let surahsTilawahOrTajweed = 0;
+  let surahsIjazahTrack = 0;
+  let totalAyahsCovered = 0;
+  const totalMushafAyahs = SURAHS.reduce((sum, s) => sum + s.ayahCount, 0);
+
+  const surahs: SurahMasteryItemDTO[] = SURAHS.map((meta) => {
+    const list = bySurah.get(meta.number) ?? [];
+    const juzNumbers = getJuzNumbersForSurah(meta.number);
+
+    if (list.length === 0) {
+      return {
+        surahNumber: meta.number,
+        nameAr: meta.nameAr,
+        nameEn: meta.nameEn,
+        ayahCount: meta.ayahCount,
+        juzNumbers,
+        sessionsCount: 0,
+        totalMinutes: 0,
+        ayahsCovered: 0,
+        coveragePercent: 0,
+        tracks: {
+          hifz: false,
+          revision: false,
+          tilawah: false,
+          tajweed: false,
+          ijazah: false,
+        },
+        riwayat: [],
+        certifiedTeacherSessions: 0,
+        tajweedRulesPracticed: [],
+        lastSessionAt: null,
+        teachers: [],
+        recentSessions: [],
+      };
+    }
+
+    const coveredAyahSet = new Set<number>();
+    const tracks = {
+      hifz: false,
+      revision: false,
+      tilawah: false,
+      tajweed: false,
+      ijazah: false,
+    };
+    const riwayatSet = new Set<RiwayahCode>();
+    const teacherSet = new Set<string>();
+    const tajweedTotals = new Map<TajweedRuleCode, number>();
+    let totalMinutes = 0;
+    let certifiedTeacherSessions = 0;
+
+    const sorted = [...list].sort(
+      (a, b) =>
+        new Date(b.endedAt ?? b.createdAt).getTime() - new Date(a.endedAt ?? a.createdAt).getTime(),
+    );
+
+    for (const s of sorted) {
+      totalMinutes += s.durationMinutes || 0;
+      const from = Math.max(1, Math.min(meta.ayahCount, s.ayahFrom || 1));
+      const to = Math.max(from, Math.min(meta.ayahCount, s.ayahTo || from));
+      for (let a = from; a <= to; a++) {
+        coveredAyahSet.add(a);
+      }
+
+      if (s.teacher?.name) teacherSet.add(s.teacher.name);
+      const teacherHasIjazah = Boolean(s.teacher?.teacherProfile?.hasIjazah);
+      if (teacherHasIjazah) certifiedTeacherSessions += 1;
+
+      const stepCodes = new Set((s.goalSteps ?? []).map((st) => st.code));
+      const goalLower = (s.studentGoal ?? '').toLowerCase();
+      const noteCats = new Set((s.notes ?? []).map((n) => n.category));
+
+      let matchedAnyTrack = false;
+      if (
+        stepCodes.has('NEW_HIFZ') ||
+        goalLower.includes('حفظ') ||
+        goalLower.includes('تسميع') ||
+        goalLower.includes('hifz') ||
+        goalLower.includes('memoriz') ||
+        noteCats.has('HIFZ')
+      ) {
+        tracks.hifz = true;
+        matchedAnyTrack = true;
+      }
+      if (
+        stepCodes.has('REVISION') ||
+        goalLower.includes('مراجعة') ||
+        goalLower.includes('revision') ||
+        goalLower.includes('review')
+      ) {
+        tracks.revision = true;
+        matchedAnyTrack = true;
+      }
+      if (
+        stepCodes.has('TILAWAH') ||
+        goalLower.includes('تلاوة') ||
+        goalLower.includes('قراءة') ||
+        goalLower.includes('tilawah') ||
+        goalLower.includes('reading')
+      ) {
+        tracks.tilawah = true;
+        matchedAnyTrack = true;
+      }
+      if (
+        stepCodes.has('TAJWEED') ||
+        stepCodes.has('MAKHARIJ') ||
+        goalLower.includes('تجويد') ||
+        goalLower.includes('مخارج') ||
+        goalLower.includes('tajweed') ||
+        noteCats.has('TAJWEED') ||
+        (s.tajweedErrors?.length ?? 0) > 0
+      ) {
+        tracks.tajweed = true;
+        matchedAnyTrack = true;
+      }
+      if (
+        stepCodes.has('IJAZAH') ||
+        goalLower.includes('إجازة') ||
+        goalLower.includes('اجازة') ||
+        goalLower.includes('ijazah')
+      ) {
+        tracks.ijazah = true;
+        matchedAnyTrack = true;
+      }
+      if (!matchedAnyTrack) {
+        tracks.tilawah = true;
+      }
+
+      // Detect Riwayat from goal text or teacher's primary Riwayah
+      let matchedGoalRiwayah = false;
+      for (const rk of RIWAYAH_KEYWORDS) {
+        if (rk.keywords.some((kw) => goalLower.includes(kw))) {
+          riwayatSet.add(rk.code);
+          allRiwayat.add(rk.code);
+          matchedGoalRiwayah = true;
+        }
+      }
+      if (!matchedGoalRiwayah) {
+        const primaryRiwayah = s.teacher?.teacherProfile?.riwayat?.[0] ?? 'HAFS';
+        riwayatSet.add(primaryRiwayah);
+        allRiwayat.add(primaryRiwayah);
+      }
+
+      for (const err of s.tajweedErrors ?? []) {
+        tajweedTotals.set(err.ruleCode, (tajweedTotals.get(err.ruleCode) ?? 0) + err.count);
+      }
+    }
+
+    const ayahsCovered = coveredAyahSet.size;
+    const coveragePercent = Math.min(100, Math.round((ayahsCovered / meta.ayahCount) * 100));
+
+    surahsStarted += 1;
+    if (tracks.hifz || tracks.revision) surahsHifz += 1;
+    if (tracks.tilawah || tracks.tajweed) surahsTilawahOrTajweed += 1;
+    if (tracks.ijazah) surahsIjazahTrack += 1;
+    totalAyahsCovered += ayahsCovered;
+
+    const tajweedRulesPracticed = Array.from(tajweedTotals.entries())
+      .map(([ruleCode, count]) => ({ ruleCode, count }))
+      .sort((a, b) => b.count - a.count);
+
+    return {
+      surahNumber: meta.number,
+      nameAr: meta.nameAr,
+      nameEn: meta.nameEn,
+      ayahCount: meta.ayahCount,
+      juzNumbers,
+      sessionsCount: sorted.length,
+      totalMinutes,
+      ayahsCovered,
+      coveragePercent,
+      tracks,
+      riwayat: Array.from(riwayatSet),
+      certifiedTeacherSessions,
+      tajweedRulesPracticed,
+      lastSessionAt: sorted[0]?.endedAt ?? sorted[0]?.createdAt ?? null,
+      teachers: Array.from(teacherSet),
+      recentSessions: sorted.slice(0, 5).map((s) => ({
+        id: s.id,
+        date: s.endedAt ?? s.createdAt,
+        teacherName: s.teacher?.name ?? '',
+        teacherHasIjazah: Boolean(s.teacher?.teacherProfile?.hasIjazah),
+        ayahFrom: s.ayahFrom || 1,
+        ayahTo: s.ayahTo ?? s.ayahFrom ?? 1,
+        summary: s.teacherSummary ?? null,
+      })),
+    };
+  });
+
+  return {
+    surahsStarted,
+    surahsHifz,
+    surahsTilawahOrTajweed,
+    surahsIjazahTrack,
+    uniqueRiwayat: Array.from(allRiwayat),
+    totalAyahsCovered,
+    totalMushafAyahs,
+    surahs,
+  };
 }
 
 export async function loadSurahAyahs(surahNumber: number): Promise<AyahItem[]> {

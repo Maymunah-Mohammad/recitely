@@ -72,7 +72,7 @@ sessionsRouter.get('/', requireAuth, async (req, res) => {
     },
     include: sessionInclude,
     orderBy: { createdAt: 'desc' },
-    take: 50,
+    take: 200,
   });
 
   return res.json({ sessions: sessions.map(serializeSession) });

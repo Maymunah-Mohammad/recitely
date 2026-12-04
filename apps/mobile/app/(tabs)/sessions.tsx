@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -9,11 +10,14 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
+  buildStudentMushafMap,
   formatMinutesRemaining,
   getNoteCategoryMeta,
+  getRiwayahLabel,
   getSessionAccessState,
   getSurahMeta,
   getTajweedRuleMeta,
+  RIWAYAT_LIST,
   t,
   type SessionDTO,
   type StudentTajweedMapDTO,
@@ -26,7 +30,9 @@ export default function SessionsScreen() {
   const router = useRouter();
   const [sessions, setSessions] = useState<SessionDTO[]>([]);
   const [tajweedMap, setTajweedMap] = useState<StudentTajweedMapDTO | null>(null);
-  const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>('upcoming');
+  const [activeTab, setActiveTab] = useState<'upcoming' | 'past' | 'mushaf'>('upcoming');
+  const [mushafFilter, setMushafFilter] = useState<'all' | 'started' | 'unstarted'>('all');
+  const [selectedSurahNum, setSelectedSurahNum] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -86,10 +92,27 @@ export default function SessionsScreen() {
   );
   const pastList = sessions.filter((s) => s.status === 'COMPLETED');
   const displayedSessions = activeTab === 'upcoming' ? upcomingList : pastList;
+  const mushafMap = useMemo(() => buildStudentMushafMap(sessions), [sessions]);
+  const filteredSurahs = useMemo(
+    () =>
+      mushafMap.surahs.filter((s) => {
+        if (mushafFilter === 'started') return s.sessionsCount > 0;
+        if (mushafFilter === 'unstarted') return s.sessionsCount === 0;
+        return true;
+      }),
+    [mushafMap.surahs, mushafFilter],
+  );
+  const selectedSurah = useMemo(
+    () =>
+      selectedSurahNum !== null
+        ? mushafMap.surahs.find((s) => s.surahNumber === selectedSurahNum) ?? null
+        : null,
+    [mushafMap.surahs, selectedSurahNum],
+  );
 
   return (
     <View style={styles.container}>
-      {tajweedMap && tajweedMap.topThreeRules.length > 0 && (
+      {activeTab !== 'mushaf' && tajweedMap && tajweedMap.topThreeRules.length > 0 && (
         <View style={styles.tajweedCard}>
           <Text style={styles.tajweedTitle}>
             {locale === 'ar'
@@ -132,10 +155,138 @@ export default function SessionsScreen() {
             {t(locale, 'pastSessions')} ({pastList.length})
           </Text>
         </TouchableOpacity>
+        <TouchableOpacity
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'mushaf' }}
+          onPress={() => setActiveTab('mushaf')}
+          style={[styles.tabBtn, activeTab === 'mushaf' && styles.tabBtnActive]}
+        >
+          <Text style={[styles.tabText, activeTab === 'mushaf' && styles.tabTextActive]}>
+            {locale === 'ar' ? `المصحف (${mushafMap.surahsStarted}/114)` : `Mushaf (${mushafMap.surahsStarted}/114)`}
+          </Text>
+        </TouchableOpacity>
       </View>
 
       {loading ? (
         <ActivityIndicator color={Colors.emerald} style={{ marginTop: 40 }} />
+      ) : activeTab === 'mushaf' ? (
+        <ScrollView contentContainerStyle={{ padding: 14, gap: 12 }}>
+          <View style={styles.mushafSummaryCard}>
+            <Text style={styles.mushafSummaryTitle}>
+              {locale === 'ar'
+                ? `خريطة المصحف الكامل: ${mushafMap.surahsStarted} / 114 سورة`
+                : `Full Mushaf Map: ${mushafMap.surahsStarted} / 114 Surahs`}
+            </Text>
+            <Text style={styles.mushafSummarySub}>
+              {locale === 'ar'
+                ? `حفظ وتسميع: ${mushafMap.surahsHifz} • تلاوة وتجويد: ${mushafMap.surahsTilawahOrTajweed} • ختمة إجازة: ${mushafMap.surahsIjazahTrack} • الروايات: ${mushafMap.uniqueRiwayat.length}`
+                : `Hifz: ${mushafMap.surahsHifz} • Tilawah/Tajweed: ${mushafMap.surahsTilawahOrTajweed} • Ijazah: ${mushafMap.surahsIjazahTrack} • Riwayat: ${mushafMap.uniqueRiwayat.length}`}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
+              {(
+                [
+                  { k: 'all', ar: 'الكل (114)', en: 'All (114)' },
+                  { k: 'started', ar: `بدأت فيها (${mushafMap.surahsStarted})`, en: `Started (${mushafMap.surahsStarted})` },
+                  { k: 'unstarted', ar: `لم تبدأ (${114 - mushafMap.surahsStarted})`, en: `Open (${114 - mushafMap.surahsStarted})` },
+                ] as const
+              ).map((f) => (
+                <TouchableOpacity
+                  key={f.k}
+                  onPress={() => setMushafFilter(f.k)}
+                  style={[
+                    styles.mushafFilterPill,
+                    mushafFilter === f.k && styles.mushafFilterPillActive,
+                  ]}
+                >
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontWeight: '700',
+                      color: mushafFilter === f.k ? '#FFF' : Colors.emeraldDark,
+                    }}
+                  >
+                    {f[locale]}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {selectedSurah && (
+            <View style={styles.selectedSurahCard}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.selectedSurahTitle}>
+                  #{selectedSurah.surahNumber} {locale === 'ar' ? `سورة ${selectedSurah.nameAr}` : selectedSurah.nameEn}
+                </Text>
+                <TouchableOpacity onPress={() => setSelectedSurahNum(null)}>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: Colors.textSecondary }}>
+                    ✕
+                  </Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.surahMeta}>
+                {selectedSurah.ayahsCovered} / {selectedSurah.ayahCount} {locale === 'ar' ? 'آية' : 'ayahs'} ({selectedSurah.coveragePercent}%) • {selectedSurah.sessionsCount} {locale === 'ar' ? 'جلسات' : 'lessons'}
+              </Text>
+              <View style={styles.tajweedRow}>
+                {[
+                  { done: selectedSurah.tracks.hifz, label: locale === 'ar' ? 'تسميع وحفظ' : 'Hifz' },
+                  { done: selectedSurah.tracks.revision, label: locale === 'ar' ? 'مراجعة' : 'Revision' },
+                  { done: selectedSurah.tracks.tilawah, label: locale === 'ar' ? 'تلاوة' : 'Tilawah' },
+                  { done: selectedSurah.tracks.tajweed, label: locale === 'ar' ? 'تجويد' : 'Tajweed' },
+                  { done: selectedSurah.tracks.ijazah, label: locale === 'ar' ? 'ختمة إجازة' : 'Ijazah' },
+                ].map((tr) => (
+                  <View
+                    key={tr.label}
+                    style={[
+                      styles.tajweedPill,
+                      { backgroundColor: tr.done ? Colors.emerald : Colors.parchment },
+                    ]}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: tr.done ? '#FFF' : Colors.textSecondary }}>
+                      {tr.done ? '✓ ' : ''}
+                      {tr.label}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: Colors.emeraldDark, marginTop: 4 }}>
+                {locale === 'ar' ? 'الروايات:' : 'Riwayat:'}{' '}
+                {selectedSurah.riwayat.length > 0
+                  ? selectedSurah.riwayat.map((r) => getRiwayahLabel(r, locale)).join('، ')
+                  : locale === 'ar'
+                    ? `لم تُقرأ بعد (متاح ${RIWAYAT_LIST.length} روايات)`
+                    : `Not recited yet (${RIWAYAT_LIST.length} Riwayat available)`}
+              </Text>
+            </View>
+          )}
+
+          <View style={styles.mushafGrid}>
+            {filteredSurahs.map((s) => {
+              const started = s.sessionsCount > 0;
+              const isSelected = selectedSurahNum === s.surahNumber;
+              return (
+                <TouchableOpacity
+                  key={s.surahNumber}
+                  onPress={() => setSelectedSurahNum(s.surahNumber)}
+                  style={[
+                    styles.surahTile,
+                    started && styles.surahTileStarted,
+                    s.tracks.ijazah && styles.surahTileGold,
+                    isSelected && { borderColor: Colors.emeraldDark, borderWidth: 2 },
+                  ]}
+                >
+                  <Text style={styles.surahTileNum}>{s.surahNumber}</Text>
+                  <Text style={styles.surahTileName} numberOfLines={1}>
+                    {locale === 'ar' ? s.nameAr : s.nameEn}
+                  </Text>
+                  <Text style={styles.surahTileMeta}>
+                    {started ? `${s.coveragePercent}%` : `${s.ayahCount} ${locale === 'ar' ? 'آية' : 'v'}`}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </ScrollView>
       ) : (
         <FlatList
           data={displayedSessions}
@@ -345,4 +496,54 @@ const styles = StyleSheet.create({
   tajweedTitle: { fontSize: 12, fontWeight: '800', color: Colors.emeraldDark },
   tajweedRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   tajweedPill: { borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4 },
+  mushafSummaryCard: {
+    backgroundColor: Colors.emeraldDark,
+    borderRadius: 16,
+    padding: 14,
+  },
+  mushafSummaryTitle: { fontSize: 15, fontWeight: '800', color: '#FFF' },
+  mushafSummarySub: { fontSize: 11, color: Colors.gold, marginTop: 4 },
+  mushafFilterPill: {
+    backgroundColor: '#FFF',
+    borderRadius: 99,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  mushafFilterPillActive: {
+    backgroundColor: Colors.emerald,
+  },
+  selectedSurahCard: {
+    backgroundColor: '#FFF',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1.5,
+    borderColor: Colors.emerald,
+    gap: 8,
+  },
+  selectedSurahTitle: { fontSize: 15, fontWeight: '800', color: Colors.emeraldDark },
+  mushafGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  surahTile: {
+    width: '31%',
+    backgroundColor: '#FFF',
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: Colors.parchmentBorder,
+    gap: 2,
+  },
+  surahTileStarted: {
+    backgroundColor: Colors.emeraldSoft,
+    borderColor: Colors.emerald,
+  },
+  surahTileGold: {
+    borderColor: Colors.gold,
+    borderWidth: 1.5,
+  },
+  surahTileNum: { fontSize: 10, fontWeight: '800', color: Colors.textSecondary },
+  surahTileName: { fontSize: 12, fontWeight: '800', color: Colors.emeraldDark },
+  surahTileMeta: { fontSize: 10, fontWeight: '700', color: Colors.emerald },
 });

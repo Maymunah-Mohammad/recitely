@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Calendar, CheckCircle2, Clock, Globe, Lock, Mic, Play, Save, Star, Video, BookOpen } from 'lucide-react';
+import { Calendar, CheckCircle2, Clock, Compass, Globe, Lock, Mic, Play, Save, Star, Video, BookOpen } from 'lucide-react';
 import {
   formatMinutesRemaining,
   getLanguageLabel,
@@ -18,12 +18,14 @@ import {
 } from '@recitly/shared';
 import { useApp } from '@/lib/context';
 import { TajweedErrorMap } from '@/components/TajweedErrorMap';
+import { MushafMasteryGrid } from '@/components/MushafMasteryGrid';
 
 export default function DashboardPage() {
   const { locale, user, loadingAuth, api, refreshUser, socket, announce, setUnsavedGuard } = useApp();
   const [sessions, setSessions] = useState<SessionDTO[]>([]);
   const [tajweedMap, setTajweedMap] = useState<StudentTajweedMapDTO | null>(null);
   const [loadingTajweedMap, setLoadingTajweedMap] = useState(true);
+  const [profileTab, setProfileTab] = useState<'overview' | 'mushaf-map'>('overview');
   const [sessionsTab, setSessionsTab] = useState<'upcoming' | 'past'>('upcoming');
   const [loading, setLoading] = useState(true);
   const [reviewingSessionId, setReviewingSessionId] = useState<string | null>(null);
@@ -184,6 +186,7 @@ export default function DashboardPage() {
   const upcomingSessions = sessions.filter((s) => s.status === 'SCHEDULED');
   const pastSessions = sessions.filter((s) => s.status === 'COMPLETED');
   const cancelledSessions = sessions.filter((s) => s.status === 'CANCELLED');
+  const uniqueSurahsStarted = new Set(pastSessions.map((s) => s.surahNumber)).size;
 
   // Academic Progress Summary for Student motivation
   const avgAyahsPerSession =
@@ -235,6 +238,58 @@ export default function DashboardPage() {
         </Link>
       </div>
 
+      {/* Main Student Profile Navigation Tabs (Sessions & Progress vs Full 114-Surah Mushaf Map) */}
+      <div
+        role="tablist"
+        aria-label={locale === 'ar' ? 'أقسام ملف الطالب' : 'Student Profile Sections'}
+        className="mt-6 flex flex-wrap gap-2 rounded-2xl border border-parchment-300 bg-white p-1.5 shadow-xs"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={profileTab === 'overview'}
+          onClick={() => setProfileTab('overview')}
+          className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition ${
+            profileTab === 'overview'
+              ? 'bg-emerald-800 text-white shadow-xs'
+              : 'text-emerald-950 hover:bg-parchment-100'
+          }`}
+        >
+          <Calendar aria-hidden="true" className="h-4 w-4" />
+          <span>{locale === 'ar' ? 'جلساتي وتقدمي' : 'My Sessions & Progress'}</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={profileTab === 'mushaf-map'}
+          onClick={() => setProfileTab('mushaf-map')}
+          className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition ${
+            profileTab === 'mushaf-map'
+              ? 'bg-emerald-800 text-white shadow-xs'
+              : 'text-emerald-950 hover:bg-parchment-100'
+          }`}
+        >
+          <Compass aria-hidden="true" className="h-4 w-4" />
+          <span>
+            {locale === 'ar' ? 'خريطة المصحف (114 سورة)' : 'Full Mushaf Map (114 Surahs)'}
+          </span>
+          <span
+            className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+              profileTab === 'mushaf-map'
+                ? 'bg-gold-400 text-emerald-950'
+                : 'bg-emerald-50 text-emerald-800'
+            }`}
+          >
+            {uniqueSurahsStarted} / 114
+          </span>
+        </button>
+      </div>
+
+      {profileTab === 'mushaf-map' ? (
+        <MushafMasteryGrid sessions={sessions} locale={locale} loading={loading} />
+      ) : (
+        <>
       {/* Motivational Student Academic Progress Summary */}
       <section
         aria-label={locale === 'ar' ? 'ملخص تقدمك القرآني' : 'Your Quran Progress Summary'}
@@ -780,6 +835,8 @@ export default function DashboardPage() {
             )}
           </section>
         </div>
+      )}
+        </>
       )}
     </div>
   );

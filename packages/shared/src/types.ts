@@ -419,6 +419,52 @@ export interface AdminStudentInsightsSummaryDTO {
   flaggedSafetyStudents: number;
 }
 
+export interface SurahMasterySessionSnippetDTO {
+  id: string;
+  date: string;
+  teacherName: string;
+  teacherHasIjazah: boolean;
+  ayahFrom: number;
+  ayahTo: number;
+  summary: string | null;
+}
+
+export interface SurahMasteryItemDTO {
+  surahNumber: number;
+  nameAr: string;
+  nameEn: string;
+  ayahCount: number;
+  juzNumbers: number[];
+  sessionsCount: number;
+  totalMinutes: number;
+  ayahsCovered: number;
+  coveragePercent: number;
+  tracks: {
+    hifz: boolean;
+    revision: boolean;
+    tilawah: boolean;
+    tajweed: boolean;
+    ijazah: boolean;
+  };
+  riwayat: RiwayahCode[];
+  certifiedTeacherSessions: number;
+  tajweedRulesPracticed: SessionTajweedEntryDTO[];
+  lastSessionAt: string | null;
+  teachers: string[];
+  recentSessions: SurahMasterySessionSnippetDTO[];
+}
+
+export interface StudentMushafMapDTO {
+  surahsStarted: number;
+  surahsHifz: number;
+  surahsTilawahOrTajweed: number;
+  surahsIjazahTrack: number;
+  uniqueRiwayat: RiwayahCode[];
+  totalAyahsCovered: number;
+  totalMushafAyahs: number;
+  surahs: SurahMasteryItemDTO[];
+}
+
 export interface AdminOverviewDTO {
   stats: {
     totalTeachers: number;
