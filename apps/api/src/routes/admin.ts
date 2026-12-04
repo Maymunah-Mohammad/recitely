@@ -115,8 +115,19 @@ adminRouter.get('/overview', async (_req, res) => {
         include: {
           studentSessions: {
             include: {
+              teacher: { select: { name: true } },
               notes: { select: { category: true } },
-              reports: { select: { reporterRole: true } },
+              reports: {
+                select: {
+                  id: true,
+                  sessionId: true,
+                  reporterRole: true,
+                  reason: true,
+                  details: true,
+                  status: true,
+                  createdAt: true,
+                },
+              },
             },
             orderBy: { createdAt: 'desc' },
           },
@@ -296,10 +307,21 @@ adminRouter.get('/overview', async (_req, res) => {
     const suspiciousRater =
       lowRatingsGivenCount >= 2 && avgRatingGiven !== null && avgRatingGiven <= 2.5;
 
-    const teacherReportsCount = sList.reduce(
-      (acc, s) => acc + s.reports.filter((r) => r.reporterRole === 'TEACHER').length,
-      0,
+    // Exclude purely technical audio/network issues from student safety alerts
+    const teacherReports = sList.flatMap((s) =>
+      s.reports
+        .filter((r) => r.reporterRole === 'TEACHER' && r.reason !== 'AUDIO_TECH_ISSUE')
+        .map((r) => ({
+          id: r.id,
+          sessionId: r.sessionId,
+          teacherName: s.teacher.name,
+          reason: r.reason as ReportReason,
+          details: r.details,
+          status: r.status as ReportStatus,
+          createdAt: r.createdAt.toISOString(),
+        })),
     );
+    const teacherReportsCount = teacherReports.length;
     const blockedByTeachersCount = u.blockedByList.length;
 
     return {
@@ -329,6 +351,7 @@ adminRouter.get('/overview', async (_req, res) => {
       lowRatingsGivenCount,
       suspiciousRater,
       teacherReportsCount,
+      teacherReports,
       blockedByTeachersCount,
       createdAt: u.createdAt.toISOString(),
     };

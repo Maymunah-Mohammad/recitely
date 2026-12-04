@@ -329,6 +329,15 @@ export interface AdminStudentItemDTO {
   lowRatingsGivenCount: number;
   suspiciousRater: boolean;
   teacherReportsCount: number;
+  teacherReports: Array<{
+    id: string;
+    sessionId: string;
+    teacherName: string;
+    reason: ReportReason;
+    details: string;
+    status: ReportStatus;
+    createdAt: string;
+  }>;
   blockedByTeachersCount: number;
   createdAt: string;
 }

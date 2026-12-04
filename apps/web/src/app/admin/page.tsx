@@ -54,6 +54,7 @@ export default function AdminDashboardPage() {
   const [studentFilter, setStudentFilter] = useState<
     'ALL' | 'ACTIVE' | 'AT_RISK' | 'INACTIVE' | 'SAFETY'
   >('ALL');
+  const [expandedStudentReportsId, setExpandedStudentReportsId] = useState<string | null>(null);
   const [reportNotesDraft, setReportNotesDraft] = useState<Record<string, string>>({});
   const [search, setSearch] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -1231,11 +1232,20 @@ export default function AdminDashboardPage() {
                             </span>
                           )}
                           {st.teacherReportsCount > 0 && (
-                            <span className="rounded-full bg-red-100 px-2.5 py-0.5 font-bold text-red-900">
+                            <button
+                              type="button"
+                              aria-expanded={expandedStudentReportsId === st.id}
+                              onClick={() =>
+                                setExpandedStudentReportsId((curr) =>
+                                  curr === st.id ? null : st.id,
+                                )
+                              }
+                              className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 font-bold text-red-900 underline decoration-red-400 underline-offset-2 transition hover:bg-red-200"
+                            >
                               {locale === 'ar'
-                                ? `بلاغات من المعلمين: ${st.teacherReportsCount}`
-                                : `Teacher reports: ${st.teacherReportsCount}`}
-                            </span>
+                                ? `بلاغات من المعلمين: ${st.teacherReportsCount} (عرض التفاصيل)`
+                                : `Teacher reports: ${st.teacherReportsCount} (View)`}
+                            </button>
                           )}
                           {st.blockedByTeachersCount > 0 && (
                             <span className="rounded-full bg-red-100 px-2.5 py-0.5 font-bold text-red-900">
@@ -1244,6 +1254,60 @@ export default function AdminDashboardPage() {
                                 : `Blocked by ${st.blockedByTeachersCount} teacher(s)`}
                             </span>
                           )}
+                        </div>
+                      )}
+
+                      {/* Expandable Teacher Reports Details directly inside the Student card */}
+                      {expandedStudentReportsId === st.id && st.teacherReports.length > 0 && (
+                        <div className="mt-3 space-y-2 rounded-xl border border-red-200 bg-red-50/50 p-3 text-xs">
+                          <p className="font-bold text-red-900">
+                            {locale === 'ar'
+                              ? 'تفاصيل بلاغات المعلمين (باستثناء الأعطال التقنية):'
+                              : 'Teacher Reports Details (excluding technical issues):'}
+                          </p>
+                          {st.teacherReports.map((rep) => {
+                            const repSt = getReportStatusMeta(rep.status, locale);
+                            return (
+                              <div
+                                key={rep.id}
+                                className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-red-200/70 bg-white p-2.5"
+                              >
+                                <div className="space-y-0.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="font-bold text-emerald-950">
+                                      {rep.teacherName}
+                                    </span>
+                                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-950">
+                                      {getReportReasonLabel(rep.reason, locale)}
+                                    </span>
+                                    <span
+                                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${repSt.cls}`}
+                                    >
+                                      {repSt.label}
+                                    </span>
+                                  </div>
+                                  {rep.details && (
+                                    <p className="text-[11px] text-stone-700">{rep.details}</p>
+                                  )}
+                                  <p className="text-[10px] text-stone-500">
+                                    {new Date(rep.createdAt).toLocaleString(
+                                      locale === 'ar' ? 'ar-SA' : 'en-US',
+                                      { dateStyle: 'medium', timeStyle: 'short' },
+                                    )}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={loadingAudit}
+                                  onClick={() => openSessionAudit(rep.sessionId)}
+                                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-emerald-800 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-900 hover:bg-emerald-50"
+                                >
+                                  <FileSearch aria-hidden="true" className="h-3.5 w-3.5" />
+                                  {locale === 'ar' ? 'فحص الجلسة' : 'Audit'}
+                                </button>
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
