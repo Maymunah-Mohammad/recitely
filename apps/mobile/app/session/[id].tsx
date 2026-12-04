@@ -574,9 +574,13 @@ export default function MobileSessionRoomScreen() {
                     ? locale === 'ar'
                       ? 'تختفي الآيات هنا'
                       : 'Ayahs hidden'
-                    : locale === 'ar'
-                      ? 'تظهر الآيات هنا'
-                      : 'Ayahs shown'}
+                    : isTeacher
+                      ? locale === 'ar'
+                        ? 'تظهر الآيات هنا'
+                        : 'Ayahs shown'
+                      : locale === 'ar'
+                        ? 'الآيات ظاهرة الآن'
+                        : 'Ayahs visible now'}
                   )
                 </Text>
               </TouchableOpacity>

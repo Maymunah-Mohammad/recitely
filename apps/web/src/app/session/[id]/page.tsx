@@ -1789,7 +1789,13 @@ export default function SessionRoomPage() {
                           ) : (
                             <>
                               <Eye aria-hidden="true" className="h-3 w-3" />
-                              {locale === 'ar' ? 'تظهر الآيات هنا' : 'Ayahs shown'}
+                              {isTeacher
+                                ? locale === 'ar'
+                                  ? 'تظهر الآيات هنا'
+                                  : 'Ayahs shown'
+                                : locale === 'ar'
+                                  ? 'الآيات ظاهرة الآن'
+                                  : 'Ayahs visible now'}
                             </>
                           )}
                         </span>
