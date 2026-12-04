@@ -169,3 +169,24 @@ export const createReviewSchema = z.object({
   rating: z.number().int().min(1).max(5),
   comment: z.string().max(500).default(''),
 });
+
+export const reportReasonEnum = z.enum([
+  'NO_SHOW_OR_LATE',
+  'SHORT_SESSION',
+  'AUDIO_TECH_ISSUE',
+  'TEACHING_QUALITY',
+  'INAPPROPRIATE_BEHAVIOR',
+  'OTHER',
+]);
+
+export const reportStatusEnum = z.enum(['OPEN', 'REVIEWING', 'RESOLVED', 'DISMISSED']);
+
+export const createSessionReportSchema = z.object({
+  reason: reportReasonEnum,
+  details: z.string().max(1000).default(''),
+});
+
+export const updateSessionReportSchema = z.object({
+  status: reportStatusEnum,
+  adminNotes: z.string().max(1000).optional(),
+});

@@ -1,9 +1,18 @@
 import { Router } from 'express';
 import {
   LANGUAGES_LIST,
+  updateSessionReportSchema,
   type AdminOverviewDTO,
+  type AdminQualityAlertDTO,
+  type AdminSessionAuditDTO,
+  type AdminTeacherQualityDTO,
   type Gender,
   type LanguageCode,
+  type QualityAlertCode,
+  type ReportReason,
+  type ReportStatus,
+  type SessionReportDTO,
+  type SessionStatus,
 } from '@recitly/shared';
 import { getBusyTeacherIds, prisma, serializeSession } from '../db';
 import { requireAdmin, requireAuth } from '../auth';
@@ -23,38 +32,129 @@ function parseLangs(raw: string | null | undefined, fallback: LanguageCode[]): L
   }
 }
 
+function computeSessionMetrics(s: {
+  type: string;
+  status: string;
+  scheduledAt: Date | null;
+  startedAt: Date | null;
+  endedAt: Date | null;
+  teacherJoinedAt: Date | null;
+  durationMinutes: number;
+  teacherSummary: string | null;
+  notes: Array<{ id: string }>;
+  review: { rating: number } | null;
+  reports?: Array<{ status: string }>;
+}): {
+  actualMinutes: number | null;
+  lateMinutes: number | null;
+  flags: QualityAlertCode[];
+} {
+  let actualMinutes: number | null = null;
+  if (s.startedAt && s.endedAt) {
+    const diff = Math.round((s.endedAt.getTime() - s.startedAt.getTime()) / 60_000);
+    actualMinutes = Math.max(0, diff);
+  }
+
+  let lateMinutes: number | null = null;
+  if (s.type === 'SCHEDULED' && s.scheduledAt) {
+    const joinRef = s.teacherJoinedAt ?? s.startedAt;
+    if (joinRef) {
+      const diff = Math.round((joinRef.getTime() - s.scheduledAt.getTime()) / 60_000);
+      lateMinutes = diff > 0 ? diff : 0;
+    }
+  }
+
+  const flags: QualityAlertCode[] = [];
+  const hasOpenReport = (s.reports ?? []).some(
+    (r) => r.status === 'OPEN' || r.status === 'REVIEWING',
+  );
+  if (hasOpenReport) flags.push('OPEN_REPORT');
+
+  if (s.review && s.review.rating <= 3) {
+    flags.push('LOW_RATING');
+  }
+
+  if (
+    s.status === 'COMPLETED' &&
+    actualMinutes !== null &&
+    s.durationMinutes >= 15 &&
+    actualMinutes < Math.round(s.durationMinutes * 0.5)
+  ) {
+    flags.push('SHORT_SESSION');
+  }
+
+  if (lateMinutes !== null && lateMinutes >= 5) {
+    flags.push('TEACHER_LATE');
+  }
+
+  if (s.status === 'COMPLETED' && s.notes.length === 0 && !s.teacherSummary?.trim()) {
+    flags.push('NO_FEEDBACK');
+  }
+
+  if (s.status === 'DECLINED' || s.status === 'CANCELLED') {
+    flags.push('DECLINED_OR_CANCELLED');
+  }
+
+  return { actualMinutes, lateMinutes, flags };
+}
+
 adminRouter.get('/overview', async (_req, res) => {
-  const [teachersRaw, studentsRaw, sessionsRaw, busySet] = await Promise.all([
-    prisma.user.findMany({
-      where: { role: 'TEACHER' },
-      include: { teacherProfile: true },
-      orderBy: { createdAt: 'desc' },
-    }),
-    prisma.user.findMany({
-      where: { role: 'STUDENT' },
-      include: { _count: { select: { studentSessions: true } } },
-      orderBy: { createdAt: 'desc' },
-    }),
-    prisma.session.findMany({
-      include: {
-        student: { select: { id: true, name: true, gender: true, avatarUrl: true } },
-        teacher: {
-          select: {
-            id: true,
-            name: true,
-            gender: true,
-            avatarUrl: true,
-            teacherProfile: true,
+  const [teachersRaw, studentsRaw, sessionsRaw, allSessionsForQa, reportsRaw, busySet] =
+    await Promise.all([
+      prisma.user.findMany({
+        where: { role: 'TEACHER' },
+        include: { teacherProfile: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.user.findMany({
+        where: { role: 'STUDENT' },
+        include: { _count: { select: { studentSessions: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.session.findMany({
+        include: {
+          student: { select: { id: true, name: true, gender: true, avatarUrl: true } },
+          teacher: {
+            select: {
+              id: true,
+              name: true,
+              gender: true,
+              avatarUrl: true,
+              teacherProfile: true,
+            },
+          },
+          notes: true,
+          review: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 60,
+      }),
+      prisma.session.findMany({
+        include: {
+          student: { select: { id: true, name: true } },
+          teacher: { select: { id: true, name: true } },
+          notes: { select: { id: true } },
+          review: { select: { rating: true } },
+          reports: { select: { id: true, status: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 300,
+      }),
+      prisma.sessionReport.findMany({
+        include: {
+          reporter: { select: { id: true, name: true } },
+          session: {
+            include: {
+              student: { select: { name: true } },
+              teacher: { select: { name: true } },
+            },
           },
         },
-        notes: true,
-        review: true,
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 60,
-    }),
-    getBusyTeacherIds(),
-  ]);
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+      getBusyTeacherIds(),
+    ]);
 
   const teachers = teachersRaw.map((u) => {
     const p = u.teacherProfile;
@@ -94,16 +194,164 @@ adminRouter.get('/overview', async (_req, res) => {
     studentCount: students.filter((s) => s.spokenLanguages.includes(lang.code)).length,
   }));
 
-  const totalSessionsCount = await prisma.session.count();
-  const activeSessionsCount = await prisma.session.count({
-    where: { status: { in: ['ACTIVE', 'RINGING'] } },
+  const [totalSessionsCount, activeSessionsCount, scheduledSessionsCount, completedSessionsCount] =
+    await Promise.all([
+      prisma.session.count(),
+      prisma.session.count({ where: { status: { in: ['ACTIVE', 'RINGING'] } } }),
+      prisma.session.count({ where: { status: 'SCHEDULED' } }),
+      prisma.session.count({ where: { status: 'COMPLETED' } }),
+    ]);
+
+  // Level-1 Quality Assurance Reports
+  const reports: SessionReportDTO[] = reportsRaw.map((r) => ({
+    id: r.id,
+    sessionId: r.sessionId,
+    reporterId: r.reporterId,
+    reporterName: r.reporter.name,
+    reporterRole: r.reporterRole as 'STUDENT' | 'TEACHER',
+    reason: r.reason as ReportReason,
+    details: r.details,
+    status: r.status as ReportStatus,
+    adminNotes: r.adminNotes ?? null,
+    resolvedAt: r.resolvedAt ? r.resolvedAt.toISOString() : null,
+    createdAt: r.createdAt.toISOString(),
+    sessionSummary: {
+      surahNumber: r.session.surahNumber,
+      studentName: r.session.student.name,
+      teacherName: r.session.teacher.name,
+      scheduledAt: r.session.scheduledAt ? r.session.scheduledAt.toISOString() : null,
+      status: r.session.status as SessionStatus,
+    },
+  }));
+
+  // Automated Quality Alerts across recent sessions
+  const alerts: AdminQualityAlertDTO[] = [];
+  for (const s of allSessionsForQa) {
+    const { actualMinutes, lateMinutes, flags } = computeSessionMetrics(s);
+    if (flags.length === 0) continue;
+
+    const severity: 'HIGH' | 'MEDIUM' =
+      flags.includes('OPEN_REPORT') ||
+      flags.includes('LOW_RATING') ||
+      flags.includes('SHORT_SESSION') ||
+      flags.includes('TEACHER_LATE')
+        ? 'HIGH'
+        : 'MEDIUM';
+
+    alerts.push({
+      sessionId: s.id,
+      studentName: s.student.name,
+      teacherId: s.teacher.id,
+      teacherName: s.teacher.name,
+      surahNumber: s.surahNumber,
+      status: s.status as SessionStatus,
+      bookedMinutes: s.durationMinutes,
+      actualMinutes,
+      lateMinutes,
+      notesCount: s.notes.length,
+      rating: s.review?.rating ?? null,
+      flags,
+      severity,
+      createdAt: s.createdAt.toISOString(),
+    });
+  }
+
+  alerts.sort((a, b) => {
+    if (a.severity !== b.severity) return a.severity === 'HIGH' ? -1 : 1;
+    return b.createdAt.localeCompare(a.createdAt);
   });
-  const scheduledSessionsCount = await prisma.session.count({
-    where: { status: 'SCHEDULED' },
+
+  // Per-Teacher Quality Scorecards
+  const teacherScorecards: AdminTeacherQualityDTO[] = teachers.map((tc) => {
+    const tSessions = allSessionsForQa.filter((s) => s.teacherId === tc.id);
+    const completed = tSessions.filter((s) => s.status === 'COMPLETED');
+    const cancelledOrDeclined = tSessions.filter(
+      (s) => s.status === 'DECLINED' || s.status === 'CANCELLED',
+    ).length;
+
+    const scheduledMeasured = tSessions.filter(
+      (s) => s.type === 'SCHEDULED' && s.scheduledAt && (s.teacherJoinedAt || s.startedAt),
+    );
+    const onTimeCount = scheduledMeasured.filter((s) => {
+      const { lateMinutes } = computeSessionMetrics(s);
+      return (lateMinutes ?? 0) < 5;
+    }).length;
+    const onTimeRate =
+      scheduledMeasured.length > 0
+        ? Math.round((onTimeCount / scheduledMeasured.length) * 100)
+        : 100;
+
+    const durationRatios = completed
+      .map((s) => {
+        const { actualMinutes } = computeSessionMetrics(s);
+        if (actualMinutes === null || s.durationMinutes <= 0) return null;
+        return Math.min(120, Math.round((actualMinutes / s.durationMinutes) * 100));
+      })
+      .filter((v): v is number => v !== null);
+    const avgDurationRatio =
+      durationRatios.length > 0
+        ? Math.round(durationRatios.reduce((acc, v) => acc + v, 0) / durationRatios.length)
+        : 100;
+
+    const totalNotes = completed.reduce((acc, s) => acc + s.notes.length, 0);
+    const avgNotesPerSession =
+      completed.length > 0 ? Number((totalNotes / completed.length).toFixed(1)) : 0;
+
+    const lowRatingsCount = tSessions.filter((s) => s.review && s.review.rating <= 3).length;
+    const openReportsCount = reports.filter(
+      (r) =>
+        (r.status === 'OPEN' || r.status === 'REVIEWING') &&
+        tSessions.some((s) => s.id === r.sessionId),
+    ).length;
+
+    // Composite Quality Score (0..100)
+    let score = 100;
+    score -= openReportsCount * 15;
+    score -= lowRatingsCount * 10;
+    score -= Math.min(20, cancelledOrDeclined * 5);
+    if (onTimeRate < 90) score -= Math.round((90 - onTimeRate) * 0.4);
+    if (avgDurationRatio < 80) score -= Math.round((80 - avgDurationRatio) * 0.3);
+    if (tc.ratingAvg < 4.5 && tc.reviewCount > 0) {
+      score -= Math.round((4.5 - tc.ratingAvg) * 12);
+    }
+    const qualityScore = Math.max(0, Math.min(100, score));
+    const standing: 'EXCELLENT' | 'GOOD' | 'NEEDS_ATTENTION' =
+      qualityScore >= 85 && openReportsCount === 0
+        ? 'EXCELLENT'
+        : qualityScore >= 65
+          ? 'GOOD'
+          : 'NEEDS_ATTENTION';
+
+    return {
+      teacherId: tc.id,
+      name: tc.name,
+      email: tc.email,
+      totalSessions: tSessions.length,
+      completedSessions: completed.length,
+      cancelledOrDeclined,
+      onTimeRate,
+      avgDurationRatio,
+      avgNotesPerSession,
+      lowRatingsCount,
+      openReportsCount,
+      ratingAvg: tc.ratingAvg,
+      qualityScore,
+      standing,
+    };
   });
-  const completedSessionsCount = await prisma.session.count({
-    where: { status: 'COMPLETED' },
-  });
+
+  teacherScorecards.sort((a, b) => a.qualityScore - b.qualityScore);
+
+  const openReportsCount = reports.filter(
+    (r) => r.status === 'OPEN' || r.status === 'REVIEWING',
+  ).length;
+  const lowRatingCount = allSessionsForQa.filter((s) => s.review && s.review.rating <= 3).length;
+  const avgOnTimeRate =
+    teacherScorecards.length > 0
+      ? Math.round(
+          teacherScorecards.reduce((acc, t) => acc + t.onTimeRate, 0) / teacherScorecards.length,
+        )
+      : 100;
 
   const overview: AdminOverviewDTO = {
     stats: {
@@ -121,9 +369,141 @@ adminRouter.get('/overview', async (_req, res) => {
     teachers,
     students,
     recentSessions: sessionsRaw.map(serializeSession),
+    quality: {
+      openReportsCount,
+      flaggedSessionsCount: alerts.length,
+      lowRatingCount,
+      avgOnTimeRate,
+      reports,
+      alerts: alerts.slice(0, 40),
+      teacherScorecards,
+    },
   };
 
   return res.json(overview);
+});
+
+// Level-1 QA: Update report status & admin notes
+adminRouter.patch('/reports/:reportId', async (req, res) => {
+  const parsed = updateSessionReportSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'بيانات تحديث البلاغ غير صالحة' });
+  }
+
+  const existing = await prisma.sessionReport.findUnique({
+    where: { id: req.params.reportId },
+  });
+  if (!existing) {
+    return res.status(404).json({ error: 'Report not found' });
+  }
+
+  const isClosed = parsed.data.status === 'RESOLVED' || parsed.data.status === 'DISMISSED';
+  const updated = await prisma.sessionReport.update({
+    where: { id: existing.id },
+    data: {
+      status: parsed.data.status,
+      ...(parsed.data.adminNotes !== undefined
+        ? { adminNotes: parsed.data.adminNotes.trim() || null }
+        : {}),
+      resolvedAt: isClosed ? new Date() : null,
+    },
+    include: {
+      reporter: { select: { id: true, name: true } },
+      session: {
+        include: {
+          student: { select: { name: true } },
+          teacher: { select: { name: true } },
+        },
+      },
+    },
+  });
+
+  const dto: SessionReportDTO = {
+    id: updated.id,
+    sessionId: updated.sessionId,
+    reporterId: updated.reporterId,
+    reporterName: updated.reporter.name,
+    reporterRole: updated.reporterRole as 'STUDENT' | 'TEACHER',
+    reason: updated.reason as ReportReason,
+    details: updated.details,
+    status: updated.status as ReportStatus,
+    adminNotes: updated.adminNotes ?? null,
+    resolvedAt: updated.resolvedAt ? updated.resolvedAt.toISOString() : null,
+    createdAt: updated.createdAt.toISOString(),
+    sessionSummary: {
+      surahNumber: updated.session.surahNumber,
+      studentName: updated.session.student.name,
+      teacherName: updated.session.teacher.name,
+      scheduledAt: updated.session.scheduledAt ? updated.session.scheduledAt.toISOString() : null,
+      status: updated.session.status as SessionStatus,
+    },
+  };
+
+  return res.json({ report: dto });
+});
+
+// Level-1 QA: Full text audit of a session (notes, chat messages, timing, reports — NO audio/video)
+adminRouter.get('/sessions/:id/audit', async (req, res) => {
+  const session = await prisma.session.findUnique({
+    where: { id: req.params.id },
+    include: {
+      student: { select: { id: true, name: true, gender: true, avatarUrl: true } },
+      teacher: {
+        select: {
+          id: true,
+          name: true,
+          gender: true,
+          avatarUrl: true,
+          teacherProfile: true,
+        },
+      },
+      notes: { orderBy: { createdAt: 'asc' } },
+      chatMessages: { orderBy: { createdAt: 'asc' } },
+      reports: {
+        include: { reporter: { select: { name: true } } },
+        orderBy: { createdAt: 'desc' },
+      },
+      review: true,
+    },
+  });
+
+  if (!session) {
+    return res.status(404).json({ error: 'Session not found' });
+  }
+
+  const { actualMinutes, lateMinutes, flags } = computeSessionMetrics(session);
+
+  const audit: AdminSessionAuditDTO = {
+    session: serializeSession(session),
+    teacherJoinedAt: session.teacherJoinedAt ? session.teacherJoinedAt.toISOString() : null,
+    studentJoinedAt: session.studentJoinedAt ? session.studentJoinedAt.toISOString() : null,
+    actualMinutes,
+    lateMinutes,
+    flags,
+    chatMessages: session.chatMessages.map((m) => ({
+      id: m.id,
+      sessionId: m.sessionId,
+      senderId: m.senderId,
+      senderName: m.senderName,
+      text: m.text,
+      createdAt: m.createdAt.toISOString(),
+    })),
+    reports: session.reports.map((r) => ({
+      id: r.id,
+      sessionId: r.sessionId,
+      reporterId: r.reporterId,
+      reporterName: r.reporter.name,
+      reporterRole: r.reporterRole as 'STUDENT' | 'TEACHER',
+      reason: r.reason as ReportReason,
+      details: r.details,
+      status: r.status as ReportStatus,
+      adminNotes: r.adminNotes ?? null,
+      resolvedAt: r.resolvedAt ? r.resolvedAt.toISOString() : null,
+      createdAt: r.createdAt.toISOString(),
+    })),
+  };
+
+  return res.json(audit);
 });
 
 adminRouter.patch('/teachers/:id/verify', async (req, res) => {

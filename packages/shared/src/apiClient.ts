@@ -1,14 +1,18 @@
 import type {
   AdminOverviewDTO,
+  AdminSessionAuditDTO,
   AuthResponseDTO,
   AvailabilitySlotDTO,
   LanguageCode,
   NoteCategory,
+  ReportReason,
+  ReportStatus,
   ReviewDTO,
   SessionDTO,
   SessionGoalStepDTO,
   SessionMode,
   SessionNoteDTO,
+  SessionReportDTO,
   SessionType,
   TeacherCardDTO,
   TeacherFilterParams,
@@ -239,10 +243,28 @@ export function createRecitlyClient(config: RecitlyClientConfig) {
         body: JSON.stringify(payload),
       });
     },
+    reportSessionIssue(sessionId: string, payload: { reason: ReportReason; details?: string }) {
+      return request<{ report: SessionReportDTO }>(`/api/sessions/${sessionId}/report`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
 
     // Admin
     getAdminOverview() {
       return request<AdminOverviewDTO>('/api/admin/overview');
+    },
+    adminGetSessionAudit(sessionId: string) {
+      return request<AdminSessionAuditDTO>(`/api/admin/sessions/${sessionId}/audit`);
+    },
+    adminUpdateReport(
+      reportId: string,
+      payload: { status: ReportStatus; adminNotes?: string },
+    ) {
+      return request<{ report: SessionReportDTO }>(`/api/admin/reports/${reportId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
     },
     adminSetTeacherVerified(teacherUserId: string, isVerified: boolean) {
       return request<{ isVerified: boolean }>(`/api/admin/teachers/${teacherUserId}/verify`, {

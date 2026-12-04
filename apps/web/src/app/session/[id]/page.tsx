@@ -10,6 +10,7 @@ import {
   Clock,
   Eye,
   EyeOff,
+  Flag,
   GraduationCap,
   Lock,
   MessageSquare,
@@ -19,6 +20,7 @@ import {
   Pencil,
   PhoneOff,
   Send,
+  ShieldCheck,
   Sparkles,
   Star,
   Target,
@@ -35,12 +37,14 @@ import {
   getSurahMeta,
   loadSurahAyahs,
   NOTE_CATEGORIES,
+  REPORT_REASONS_LIST,
   shouldHideMushafForSteps,
   SURAHS,
   t,
   type AyahItem,
   type MushafSyncState,
   type NoteCategory,
+  type ReportReason,
   type SessionChatMessage,
   type SessionDTO,
   type SessionGoalStepDTO,
@@ -125,6 +129,13 @@ export default function SessionRoomPage() {
   const [studentRating, setStudentRating] = useState<number>(5);
   const [studentReviewComment, setStudentReviewComment] = useState<string>('');
   const [submittingReview, setSubmittingReview] = useState(false);
+
+  // Level-1 QA: Report Issue Modal (available to Student & Teacher)
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [reportReason, setReportReason] = useState<ReportReason>('AUDIO_TECH_ISSUE');
+  const [reportDetails, setReportDetails] = useState('');
+  const [submittingReport, setSubmittingReport] = useState(false);
+  const [reportSubmittedMsg, setReportSubmittedMsg] = useState<string | null>(null);
 
   const fetchSession = useCallback(async () => {
     if (!sessionId) return;
@@ -650,6 +661,28 @@ export default function SessionRoomPage() {
     setChatText('');
   };
 
+  const handleSubmitReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!session || submittingReport) return;
+    setSubmittingReport(true);
+    try {
+      await api.reportSessionIssue(session.id, {
+        reason: reportReason,
+        details: reportDetails.trim(),
+      });
+      setShowReportModal(false);
+      setReportDetails('');
+      const msg =
+        locale === 'ar'
+          ? 'تم إرسال بلاغك لإدارة الجودة بنجاح، وستتم مراجعته قريباً.'
+          : 'Your report has been sent to Quality Assurance for review.';
+      setReportSubmittedMsg(msg);
+      announce(msg, 'polite');
+    } finally {
+      setSubmittingReport(false);
+    }
+  };
+
   const handleTeacherCompleteSession = async () => {
     if (!session) return;
     await api.completeSession(session.id, {
@@ -944,6 +977,19 @@ export default function SessionRoomPage() {
 
           <button
             type="button"
+            onClick={() => setShowReportModal(true)}
+            aria-label={locale === 'ar' ? 'الإبلاغ عن مشكلة في الجلسة' : 'Report a session issue'}
+            title={locale === 'ar' ? 'إبلاغ عن مشكلة' : 'Report Issue'}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-500/20 px-3 py-2 text-xs font-bold text-amber-200 transition hover:bg-amber-500/35"
+          >
+            <Flag aria-hidden="true" className="h-4 w-4" />
+            <span className="hidden sm:inline">
+              {locale === 'ar' ? 'إبلاغ' : 'Report'}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowEndModal(true)}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700"
           >
@@ -997,6 +1043,24 @@ export default function SessionRoomPage() {
         >
           {liveStatusHint}
         </span>
+      </div>
+
+      {/* Level-1 QA Privacy & Quality Notice + Report Confirmation */}
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-800/15 bg-emerald-50/70 px-4 py-2 text-[11px] font-medium text-emerald-950">
+        <span className="inline-flex items-center gap-1.5">
+          <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-emerald-800" />
+          {locale === 'ar'
+            ? 'لضبط الجودة: يتابع النظام الالتزام بالمواعيد والملاحظات فقط (بدون أي تسجيل صوتي أو مرئي).'
+            : 'Quality Assurance: The platform tracks punctuality and written notes only (no audio or video recording).'}
+        </span>
+        {reportSubmittedMsg && (
+          <span
+            role="status"
+            className="rounded-full bg-emerald-800 px-3 py-0.5 text-[11px] font-bold text-white"
+          >
+            ✓ {reportSubmittedMsg}
+          </span>
+        )}
       </div>
 
       {/* Main Split Workspace: Mushaf (Left/Center) + Video/Audio & Role-specific Sidebar */}
@@ -2055,6 +2119,107 @@ export default function SessionRoomPage() {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Level-1 QA: Report Session Issue Modal */}
+      {showReportModal && (
+        <div
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !submittingReport) setShowReportModal(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="report-session-dialog-title"
+            className="w-full max-w-md rounded-2xl border border-parchment-300 bg-white p-6 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-emerald-950">
+                <Flag aria-hidden="true" className="h-5 w-5 text-amber-600" />
+                <h2 id="report-session-dialog-title" className="text-base font-bold">
+                  {locale === 'ar' ? 'الإبلاغ عن مشكلة في الجلسة' : 'Report a Session Issue'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label={locale === 'ar' ? 'إغلاق' : 'Close'}
+                onClick={() => setShowReportModal(false)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-stone-500 hover:bg-parchment-100"
+              >
+                <X aria-hidden="true" className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="mt-1.5 text-xs text-stone-600">
+              {locale === 'ar'
+                ? 'سيصل بلاغك مباشرة لإدارة ضبط الجودة مع سجل الملاحظات والوقت لمراجعته بسرية تامة.'
+                : 'Your report goes directly to our Quality Assurance team with session timing and notes for confidential review.'}
+            </p>
+
+            <form onSubmit={handleSubmitReport} className="mt-4 space-y-3">
+              <div>
+                <label htmlFor="report-reason" className="mb-1 block text-xs font-bold text-stone-700">
+                  {locale === 'ar' ? 'سبب البلاغ' : 'Issue Reason'}
+                </label>
+                <select
+                  id="report-reason"
+                  value={reportReason}
+                  onChange={(e) => setReportReason(e.target.value as ReportReason)}
+                  className="min-h-[44px] w-full rounded-xl border border-parchment-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-950 focus:border-emerald-700"
+                >
+                  {REPORT_REASONS_LIST.map((r) => (
+                    <option key={r.code} value={r.code}>
+                      {r[locale]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="report-details" className="mb-1 block text-xs font-bold text-stone-700">
+                  {locale === 'ar' ? 'تفاصيل إضافية (اختياري)' : 'Additional Details (Optional)'}
+                </label>
+                <textarea
+                  id="report-details"
+                  rows={3}
+                  value={reportDetails}
+                  onChange={(e) => setReportDetails(e.target.value)}
+                  placeholder={
+                    locale === 'ar'
+                      ? 'اشرح بإيجاز ما حدث لتساعدنا على تحسين الجودة...'
+                      : 'Briefly describe what happened...'
+                  }
+                  className="w-full rounded-xl border border-parchment-300 p-3 text-xs text-emerald-950 focus:border-emerald-700"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={submittingReport}
+                  onClick={() => setShowReportModal(false)}
+                  className="min-h-[42px] rounded-xl px-4 py-2 text-xs font-bold text-stone-600 hover:bg-parchment-100"
+                >
+                  {locale === 'ar' ? 'إلغاء' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingReport}
+                  className="min-h-[42px] rounded-xl bg-amber-600 px-5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-amber-700 disabled:opacity-50"
+                >
+                  {submittingReport
+                    ? '...'
+                    : locale === 'ar'
+                      ? 'إرسال البلاغ للإدارة'
+                      : 'Submit Report'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

@@ -4,6 +4,7 @@ import {
   completeSessionSchema,
   createNoteSchema,
   createReviewSchema,
+  createSessionReportSchema,
   createSessionSchema,
   formatBookingNotice,
   getBookingNoticeMinutes,
@@ -211,7 +212,11 @@ sessionsRouter.post('/:id/accept', requireAuth, async (req, res) => {
 
   const session = await prisma.session.update({
     where: { id: existing.id },
-    data: { status: 'ACTIVE', startedAt: existing.startedAt ?? new Date() },
+    data: {
+      status: 'ACTIVE',
+      startedAt: existing.startedAt ?? new Date(),
+      teacherJoinedAt: existing.teacherJoinedAt ?? new Date(),
+    },
     include: sessionInclude,
   });
 
@@ -259,9 +264,16 @@ sessionsRouter.post('/:id/start', requireAuth, async (req, res) => {
     });
   }
 
+  const now = new Date();
+  const isTeacherStarting = existing.teacherId === req.auth!.userId;
   const session = await prisma.session.update({
     where: { id: existing.id },
-    data: { status: 'ACTIVE', startedAt: existing.startedAt ?? new Date() },
+    data: {
+      status: 'ACTIVE',
+      startedAt: existing.startedAt ?? now,
+      ...(isTeacherStarting && !existing.teacherJoinedAt ? { teacherJoinedAt: now } : {}),
+      ...(!isTeacherStarting && !existing.studentJoinedAt ? { studentJoinedAt: now } : {}),
+    },
     include: sessionInclude,
   });
 
@@ -495,6 +507,64 @@ sessionsRouter.post('/:id/review', requireAuth, async (req, res) => {
       rating: review.rating,
       comment: review.comment,
       createdAt: review.createdAt.toISOString(),
+    },
+  });
+});
+
+// Level-1 QA: Submit a quality/issue report for a session (Student or Teacher)
+sessionsRouter.post('/:id/report', requireAuth, async (req, res) => {
+  const existing = await prisma.session.findUnique({
+    where: { id: req.params.id },
+    include: {
+      student: { select: { id: true, name: true } },
+      teacher: { select: { id: true, name: true } },
+    },
+  });
+  if (!existing) return res.status(404).json({ error: 'Session not found' });
+  if (existing.studentId !== req.auth!.userId && existing.teacherId !== req.auth!.userId) {
+    return res.status(403).json({ error: 'Not authorized to report this session' });
+  }
+
+  const parsed = createSessionReportSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'بيانات البلاغ غير مكتملة', details: parsed.error.flatten() });
+  }
+
+  const reporterRole = existing.teacherId === req.auth!.userId ? 'TEACHER' : 'STUDENT';
+  const reporterName =
+    reporterRole === 'TEACHER' ? existing.teacher.name : existing.student.name;
+
+  const created = await prisma.sessionReport.create({
+    data: {
+      sessionId: existing.id,
+      reporterId: req.auth!.userId,
+      reporterRole,
+      reason: parsed.data.reason,
+      details: parsed.data.details.trim(),
+      status: 'OPEN',
+    },
+  });
+
+  return res.status(201).json({
+    report: {
+      id: created.id,
+      sessionId: created.sessionId,
+      reporterId: created.reporterId,
+      reporterName,
+      reporterRole: created.reporterRole as 'STUDENT' | 'TEACHER',
+      reason: created.reason,
+      details: created.details,
+      status: created.status,
+      adminNotes: created.adminNotes,
+      resolvedAt: created.resolvedAt ? created.resolvedAt.toISOString() : null,
+      createdAt: created.createdAt.toISOString(),
+      sessionSummary: {
+        surahNumber: existing.surahNumber,
+        studentName: existing.student.name,
+        teacherName: existing.teacher.name,
+        scheduledAt: existing.scheduledAt ? existing.scheduledAt.toISOString() : null,
+        status: existing.status,
+      },
     },
   });
 });

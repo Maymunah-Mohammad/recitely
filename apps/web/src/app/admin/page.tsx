@@ -3,39 +3,60 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
+  AlertTriangle,
   Award,
   Calendar,
   CheckCircle2,
+  ClipboardCheck,
+  Clock,
+  FileSearch,
+  Flag,
   Globe,
   GraduationCap,
+  MessageSquare,
+  NotebookPen,
   PauseCircle,
   Radio,
   RefreshCw,
   Search,
   ShieldCheck,
+  Star,
   Trash2,
   Users,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
   getLanguageLabel,
+  getNoteCategoryMeta,
+  getQualityAlertMeta,
+  getReportReasonLabel,
+  getReportStatusMeta,
   getSurahMeta,
   t,
   type AdminOverviewDTO,
+  type AdminSessionAuditDTO,
+  type ReportStatus,
   type SessionStatus,
 } from '@recitly/shared';
 import { useApp } from '@/lib/context';
 
-type AdminTab = 'teachers' | 'students' | 'sessions' | 'languages';
+type AdminTab = 'quality' | 'teachers' | 'students' | 'sessions' | 'languages';
 
 export default function AdminDashboardPage() {
   const { locale, user, loadingAuth, api, announce } = useApp();
   const [overview, setOverview] = useState<AdminOverviewDTO | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<AdminTab>('teachers');
+  const [activeTab, setActiveTab] = useState<AdminTab>('quality');
+  const [reportFilter, setReportFilter] = useState<'ALL' | 'OPEN' | 'CLOSED'>('ALL');
+  const [reportNotesDraft, setReportNotesDraft] = useState<Record<string, string>>({});
   const [search, setSearch] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Session Text Audit Modal (Level-1 QA)
+  const [auditModal, setAuditModal] = useState<AdminSessionAuditDTO | null>(null);
+  const [loadingAudit, setLoadingAudit] = useState(false);
 
   const loadOverview = useCallback(async () => {
     if (!user || user.role !== 'ADMIN') return;
@@ -79,6 +100,18 @@ export default function AdminDashboardPage() {
       (st) => st.name.toLowerCase().includes(q) || st.email.toLowerCase().includes(q),
     );
   }, [overview, search]);
+
+  const filteredReports = useMemo(() => {
+    if (!overview) return [];
+    const all = overview.quality.reports;
+    if (reportFilter === 'OPEN') {
+      return all.filter((r) => r.status === 'OPEN' || r.status === 'REVIEWING');
+    }
+    if (reportFilter === 'CLOSED') {
+      return all.filter((r) => r.status === 'RESOLVED' || r.status === 'DISMISSED');
+    }
+    return all;
+  }, [overview, reportFilter]);
 
   if (!loadingAuth && (!user || user.role !== 'ADMIN')) {
     return (
@@ -165,6 +198,35 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleUpdateReportStatus = async (reportId: string, nextStatus: ReportStatus) => {
+    setBusyId(reportId);
+    try {
+      await api.adminUpdateReport(reportId, {
+        status: nextStatus,
+        adminNotes: reportNotesDraft[reportId],
+      });
+      announce(
+        locale === 'ar' ? 'تم تحديث حالة البلاغ بنجاح' : 'Report status updated',
+        'polite',
+      );
+      await loadOverview();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const openSessionAudit = async (sessionId: string) => {
+    setLoadingAudit(true);
+    try {
+      const data = await api.adminGetSessionAudit(sessionId);
+      setAuditModal(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load session audit');
+    } finally {
+      setLoadingAudit(false);
+    }
+  };
+
   const statusBadge = (status: SessionStatus) => {
     if (status === 'ACTIVE' || status === 'RINGING') {
       return {
@@ -190,6 +252,25 @@ export default function AdminDashboardPage() {
     };
   };
 
+  const standingBadge = (standing: 'EXCELLENT' | 'GOOD' | 'NEEDS_ATTENTION') => {
+    if (standing === 'EXCELLENT') {
+      return {
+        cls: 'bg-emerald-100 text-emerald-900',
+        label: locale === 'ar' ? 'ممتاز' : 'Excellent',
+      };
+    }
+    if (standing === 'GOOD') {
+      return {
+        cls: 'bg-indigo-100 text-indigo-950',
+        label: locale === 'ar' ? 'جيد' : 'Good',
+      };
+    }
+    return {
+      cls: 'bg-red-100 text-red-900',
+      label: locale === 'ar' ? 'يحتاج متابعة' : 'Needs Attention',
+    };
+  };
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
       {/* Header */}
@@ -204,8 +285,8 @@ export default function AdminDashboardPage() {
           </h1>
           <p className="mt-1 text-xs text-white/80">
             {locale === 'ar'
-              ? 'إدارة المعلمين والطلاب ومراقبة الجلسات وتغطية اللغات في المنصة.'
-              : 'Manage teachers, students, live sessions, and platform language coverage.'}
+              ? 'ضبط جودة الجلسات، إدارة المعلمين والطلاب، ومراقبة الالتزام وتغطية اللغات.'
+              : 'Quality assurance monitoring, teacher/student management, punctuality, and language coverage.'}
           </p>
         </div>
 
@@ -230,8 +311,31 @@ export default function AdminDashboardPage() {
       {overview && (
         <section
           aria-label={locale === 'ar' ? 'إحصائيات المنصة' : 'Platform Stats'}
-          className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4"
+          className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-5"
         >
+          <button
+            type="button"
+            onClick={() => setActiveTab('quality')}
+            className={`rounded-2xl border p-5 text-start shadow-sm transition hover:shadow-md ${
+              overview.quality.openReportsCount > 0
+                ? 'border-amber-400 bg-amber-50/70'
+                : 'border-parchment-300 bg-white'
+            }`}
+          >
+            <div className="flex items-center justify-between text-xs font-bold text-stone-600">
+              <span>{locale === 'ar' ? 'ضبط الجودة' : 'Quality QA'}</span>
+              <ClipboardCheck aria-hidden="true" className="h-4 w-4 text-amber-700" />
+            </div>
+            <p className="mt-2 text-2xl font-extrabold text-emerald-950">
+              {overview.quality.openReportsCount}
+            </p>
+            <p className="mt-1 text-[11px] font-semibold text-amber-900">
+              {locale === 'ar'
+                ? `بلاغ مفتوح • ${overview.quality.flaggedSessionsCount} تنبيه • التزام ${overview.quality.avgOnTimeRate}%`
+                : `open reports • ${overview.quality.flaggedSessionsCount} alerts • ${overview.quality.avgOnTimeRate}% on-time`}
+            </p>
+          </button>
+
           <div className="rounded-2xl border border-parchment-300 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between text-xs font-bold text-stone-600">
               <span>{locale === 'ar' ? 'المعلمون' : 'Teachers'}</span>
@@ -300,6 +404,7 @@ export default function AdminDashboardPage() {
         >
           {(
             [
+              { id: 'quality', ar: 'ضبط الجودة', en: 'Quality QA' },
               { id: 'teachers', ar: 'المعلمون', en: 'Teachers' },
               { id: 'students', ar: 'الطلاب', en: 'Students' },
               { id: 'sessions', ar: 'الجلسات', en: 'Sessions' },
@@ -312,13 +417,18 @@ export default function AdminDashboardPage() {
               role="tab"
               aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`min-h-[42px] rounded-xl px-4 py-2 text-xs font-bold transition ${
+              className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
                 activeTab === tab.id
                   ? 'bg-emerald-800 text-white shadow-sm'
                   : 'text-emerald-950 hover:bg-white/70'
               }`}
             >
-              {tab[locale]}
+              <span>{tab[locale]}</span>
+              {tab.id === 'quality' && overview && overview.quality.openReportsCount > 0 && (
+                <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                  {overview.quality.openReportsCount}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -353,6 +463,372 @@ export default function AdminDashboardPage() {
         </div>
       ) : overview ? (
         <div className="mt-5">
+          {/* LEVEL-1 QUALITY ASSURANCE TAB */}
+          {activeTab === 'quality' && (
+            <div className="space-y-6">
+              {/* Privacy & Level-1 Banner */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-800/20 bg-emerald-50/80 p-4 text-xs text-emerald-950">
+                <div className="flex items-start gap-2.5">
+                  <ShieldCheck aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-emerald-800" />
+                  <div>
+                    <p className="font-bold">
+                      {locale === 'ar'
+                        ? 'مراقبة الجودة — المستوى الأول (بيانات والتزام وملاحظات دون تسجيل صوت/فيديو)'
+                        : 'Level-1 Quality Monitoring (Data, Punctuality & Text Audit — No Audio/Video Recording)'}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-stone-700">
+                      {locale === 'ar'
+                        ? 'يرصد النظام تلقائياً التأخر، الجلسات المنتهية قبل وقتها، التقييمات المنخفضة، والبلاغات الواردة مع إمكانية فحص سجل الملاحظات والدردشة النصية.'
+                        : 'Automatically flags late joins, short sessions, low ratings, and participant reports with text-only session audit.'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 1: Participant Reports */}
+              <section className="rounded-3xl border border-parchment-300 bg-white p-5 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Flag aria-hidden="true" className="h-5 w-5 text-amber-600" />
+                    <h2 className="text-base font-bold text-emerald-950">
+                      {locale === 'ar'
+                        ? `البلاغات الواردة من الجلسات (${overview.quality.reports.length})`
+                        : `Session Issue Reports (${overview.quality.reports.length})`}
+                    </h2>
+                  </div>
+
+                  <div className="flex gap-1.5 rounded-xl bg-parchment-100 p-1">
+                    {(
+                      [
+                        { id: 'ALL', ar: 'الكل', en: 'All' },
+                        { id: 'OPEN', ar: 'مفتوحة', en: 'Open' },
+                        { id: 'CLOSED', ar: 'مغلقة', en: 'Closed' },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setReportFilter(f.id)}
+                        className={`min-h-[34px] rounded-lg px-3 py-1 text-[11px] font-bold transition ${
+                          reportFilter === f.id
+                            ? 'bg-emerald-800 text-white'
+                            : 'text-stone-700 hover:bg-white'
+                        }`}
+                      >
+                        {f[locale]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {filteredReports.length === 0 ? (
+                  <p className="mt-4 rounded-2xl bg-parchment-50 py-8 text-center text-xs font-semibold text-stone-500">
+                    {locale === 'ar'
+                      ? 'لا توجد بلاغات في هذا القسم حالياً — ممتاز!'
+                      : 'No reports in this filter right now.'}
+                  </p>
+                ) : (
+                  <div className="mt-4 space-y-3">
+                    {filteredReports.map((r) => {
+                      const stMeta = getReportStatusMeta(r.status, locale);
+                      const surah = r.sessionSummary
+                        ? getSurahMeta(r.sessionSummary.surahNumber)
+                        : null;
+                      return (
+                        <div
+                          key={r.id}
+                          className="rounded-2xl border border-parchment-300 bg-parchment-50/50 p-4"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${stMeta.cls}`}
+                                >
+                                  {stMeta.label}
+                                </span>
+                                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-950">
+                                  {getReportReasonLabel(r.reason, locale)}
+                                </span>
+                                <span className="text-xs font-bold text-emerald-950">
+                                  {r.reporterRole === 'TEACHER'
+                                    ? locale === 'ar'
+                                      ? `من المعلم: ${r.reporterName}`
+                                      : `From Teacher: ${r.reporterName}`
+                                    : locale === 'ar'
+                                      ? `من الطالب: ${r.reporterName}`
+                                      : `From Student: ${r.reporterName}`}
+                                </span>
+                              </div>
+                              {r.sessionSummary && (
+                                <p className="mt-1 text-xs text-stone-600">
+                                  {r.sessionSummary.studentName} ← {r.sessionSummary.teacherName}
+                                  {surah
+                                    ? ` • ${locale === 'ar' ? `سورة ${surah.nameAr}` : `Surah ${surah.nameEn}`}`
+                                    : ''}{' '}
+                                  •{' '}
+                                  {new Date(r.createdAt).toLocaleString(
+                                    locale === 'ar' ? 'ar-SA' : 'en-US',
+                                    { dateStyle: 'medium', timeStyle: 'short' },
+                                  )}
+                                </p>
+                              )}
+                              {r.details && (
+                                <p className="mt-2 rounded-xl bg-white p-2.5 text-xs text-stone-800 border border-parchment-200">
+                                  {r.details}
+                                </p>
+                              )}
+                            </div>
+
+                            <button
+                              type="button"
+                              disabled={loadingAudit}
+                              onClick={() => openSessionAudit(r.sessionId)}
+                              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-800 bg-white px-3.5 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-50"
+                            >
+                              <FileSearch aria-hidden="true" className="h-4 w-4" />
+                              {locale === 'ar' ? 'فحص سجل الجلسة' : 'Audit Session'}
+                            </button>
+                          </div>
+
+                          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-parchment-200 pt-3">
+                            <input
+                              value={reportNotesDraft[r.id] ?? r.adminNotes ?? ''}
+                              onChange={(e) =>
+                                setReportNotesDraft((prev) => ({
+                                  ...prev,
+                                  [r.id]: e.target.value,
+                                }))
+                              }
+                              placeholder={
+                                locale === 'ar'
+                                  ? 'ملاحظة المدير حول الإجراء المتخذ...'
+                                  : 'Admin resolution note...'
+                              }
+                              className="min-h-[38px] flex-1 rounded-xl border border-parchment-300 bg-white px-3 py-1.5 text-xs text-emerald-950"
+                            />
+                            <button
+                              type="button"
+                              disabled={busyId === r.id}
+                              onClick={() => handleUpdateReportStatus(r.id, 'REVIEWING')}
+                              className="min-h-[38px] rounded-xl border border-amber-400 bg-amber-50 px-3 py-1.5 text-[11px] font-bold text-amber-950 hover:bg-amber-100"
+                            >
+                              {locale === 'ar' ? 'قيد المراجعة' : 'Reviewing'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId === r.id}
+                              onClick={() => handleUpdateReportStatus(r.id, 'RESOLVED')}
+                              className="min-h-[38px] rounded-xl bg-emerald-800 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-900"
+                            >
+                              {locale === 'ar' ? 'تم الحل' : 'Resolve'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId === r.id}
+                              onClick={() => handleUpdateReportStatus(r.id, 'DISMISSED')}
+                              className="min-h-[38px] rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-[11px] font-bold text-stone-700 hover:bg-stone-100"
+                            >
+                              {locale === 'ar' ? 'إغلاق' : 'Dismiss'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* Section 2: Automated QA Alerts */}
+              <section className="rounded-3xl border border-parchment-300 bg-white p-5 shadow-sm">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle aria-hidden="true" className="h-5 w-5 text-amber-600" />
+                  <h2 className="text-base font-bold text-emerald-950">
+                    {locale === 'ar'
+                      ? `تنبيهات الجودة التلقائية (${overview.quality.alerts.length})`
+                      : `Automated Quality Alerts (${overview.quality.alerts.length})`}
+                  </h2>
+                </div>
+                <p className="mt-1 text-xs text-stone-600">
+                  {locale === 'ar'
+                    ? 'جلسات رصد فيها النظام قِصر المدة الفعلية، أو تأخر عن الموعد، أو تقييم منخفض، أو غياب الملاحظات.'
+                    : 'Sessions automatically flagged for short duration, late join, low rating, or missing teacher feedback.'}
+                </p>
+
+                {overview.quality.alerts.length === 0 ? (
+                  <p className="mt-4 rounded-2xl bg-emerald-50/70 py-6 text-center text-xs font-bold text-emerald-900">
+                    {locale === 'ar'
+                      ? 'لا توجد أي تنبيهات جودة حالياً — جميع الجلسات مطابقة للمعايير.'
+                      : 'No quality alerts — all sessions look great.'}
+                  </p>
+                ) : (
+                  <div className="mt-4 space-y-2.5">
+                    {overview.quality.alerts.map((al) => {
+                      const surah = getSurahMeta(al.surahNumber);
+                      return (
+                        <div
+                          key={al.sessionId}
+                          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-3.5 ${
+                            al.severity === 'HIGH'
+                              ? 'border-amber-300 bg-amber-50/40'
+                              : 'border-parchment-200 bg-parchment-50/50'
+                          }`}
+                        >
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs font-bold text-emerald-950">
+                                {al.studentName} ← {al.teacherName}
+                              </span>
+                              {al.flags.map((flag) => {
+                                const fm = getQualityAlertMeta(flag, locale);
+                                return (
+                                  <span
+                                    key={flag}
+                                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${fm.cls}`}
+                                  >
+                                    {fm.label}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                            <p className="text-[11px] text-stone-600">
+                              {locale === 'ar' ? `سورة ${surah.nameAr}` : `Surah ${surah.nameEn}`} •{' '}
+                              {locale === 'ar'
+                                ? `المحجوز: ${al.bookedMinutes} د`
+                                : `Booked: ${al.bookedMinutes}m`}
+                              {al.actualMinutes !== null
+                                ? locale === 'ar'
+                                  ? ` • الفعلي: ${al.actualMinutes} د`
+                                  : ` • Actual: ${al.actualMinutes}m`
+                                : ''}
+                              {al.lateMinutes !== null && al.lateMinutes > 0
+                                ? locale === 'ar'
+                                  ? ` • تأخر: ${al.lateMinutes} د`
+                                  : ` • Late: ${al.lateMinutes}m`
+                                : ''}
+                              {' • '}
+                              {locale === 'ar'
+                                ? `${al.notesCount} ملاحظات`
+                                : `${al.notesCount} notes`}
+                              {al.rating !== null ? ` • ★ ${al.rating}/5` : ''}
+                            </p>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={loadingAudit}
+                            onClick={() => openSessionAudit(al.sessionId)}
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-800 bg-white px-3 py-1.5 text-xs font-bold text-emerald-900 hover:bg-emerald-50"
+                          >
+                            <FileSearch aria-hidden="true" className="h-3.5 w-3.5" />
+                            {locale === 'ar' ? 'فحص السجل' : 'Audit'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* Section 3: Teacher Quality Scorecards */}
+              <section className="rounded-3xl border border-parchment-300 bg-white p-5 shadow-sm">
+                <div className="flex items-center gap-2">
+                  <ClipboardCheck aria-hidden="true" className="h-5 w-5 text-emerald-800" />
+                  <h2 className="text-base font-bold text-emerald-950">
+                    {locale === 'ar' ? 'بطاقة مؤشرات جودة المعلمين' : 'Teacher Quality Scorecards'}
+                  </h2>
+                </div>
+                <p className="mt-1 text-xs text-stone-600">
+                  {locale === 'ar'
+                    ? 'مرتّبة من الأقل للأعلى لتسهيل متابعة المعلمين الذين يحتاجون دعماً أو مراجعة.'
+                    : 'Sorted lowest-first so teachers needing follow-up appear at the top.'}
+                </p>
+
+                <div className="mt-4 grid gap-3 md:grid-cols-2">
+                  {overview.quality.teacherScorecards.map((sc) => {
+                    const st = standingBadge(sc.standing);
+                    return (
+                      <div
+                        key={sc.teacherId}
+                        className="rounded-2xl border border-parchment-300 bg-parchment-50/40 p-4"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <Link
+                              href={`/teachers/${sc.teacherId}`}
+                              className="text-sm font-bold text-emerald-950 hover:underline"
+                            >
+                              {sc.name}
+                            </Link>
+                            <p className="text-[11px] text-stone-500">{sc.email}</p>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${st.cls}`}
+                            >
+                              {st.label}
+                            </span>
+                            <span className="rounded-xl bg-emerald-950 px-2.5 py-1 text-xs font-extrabold text-gold-400">
+                              {sc.qualityScore}/100
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                          <div className="rounded-xl bg-white p-2 border border-parchment-200">
+                            <p className="text-[10px] font-semibold text-stone-500">
+                              {locale === 'ar' ? 'الالتزام بالوقت' : 'On-Time'}
+                            </p>
+                            <p className="mt-0.5 text-sm font-extrabold text-emerald-950">
+                              {sc.onTimeRate}%
+                            </p>
+                          </div>
+                          <div className="rounded-xl bg-white p-2 border border-parchment-200">
+                            <p className="text-[10px] font-semibold text-stone-500">
+                              {locale === 'ar' ? 'إتمام المدة' : 'Duration'}
+                            </p>
+                            <p className="mt-0.5 text-sm font-extrabold text-emerald-950">
+                              {sc.avgDurationRatio}%
+                            </p>
+                          </div>
+                          <div className="rounded-xl bg-white p-2 border border-parchment-200">
+                            <p className="text-[10px] font-semibold text-stone-500">
+                              {locale === 'ar' ? 'ملاحظات/جلسة' : 'Notes/Sess'}
+                            </p>
+                            <p className="mt-0.5 text-sm font-extrabold text-emerald-950">
+                              {sc.avgNotesPerSession}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[11px] font-semibold text-stone-700">
+                          <span>★ {sc.ratingAvg.toFixed(1)}</span>
+                          <span>
+                            {locale === 'ar'
+                              ? `مكتملة: ${sc.completedSessions}/${sc.totalSessions}`
+                              : `Completed: ${sc.completedSessions}/${sc.totalSessions}`}
+                          </span>
+                          <span>
+                            {locale === 'ar'
+                              ? `إلغاء/رفض: ${sc.cancelledOrDeclined}`
+                              : `Cancel/Decline: ${sc.cancelledOrDeclined}`}
+                          </span>
+                          {sc.openReportsCount > 0 && (
+                            <span className="font-bold text-red-700">
+                              {locale === 'ar'
+                                ? `بلاغات مفتوحة: ${sc.openReportsCount}`
+                                : `Open Reports: ${sc.openReportsCount}`}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
+          )}
+
           {/* TEACHERS TAB */}
           {activeTab === 'teachers' && (
             <div className="space-y-3">
@@ -527,17 +1003,29 @@ export default function AdminDashboardPage() {
                       </p>
                     </div>
 
-                    {canCancel && (
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        disabled={busyId === s.id}
-                        onClick={() => handleCancelSession(s.id)}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-3.5 py-2 text-xs font-bold text-red-800 hover:bg-red-100"
+                        disabled={loadingAudit}
+                        onClick={() => openSessionAudit(s.id)}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-800 bg-white px-3.5 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-50"
                       >
-                        <XCircle aria-hidden="true" className="h-4 w-4" />
-                        {locale === 'ar' ? 'إلغاء الجلسة' : 'Cancel Session'}
+                        <FileSearch aria-hidden="true" className="h-4 w-4" />
+                        {locale === 'ar' ? 'فحص السجل' : 'Audit'}
                       </button>
-                    )}
+
+                      {canCancel && (
+                        <button
+                          type="button"
+                          disabled={busyId === s.id}
+                          onClick={() => handleCancelSession(s.id)}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-3.5 py-2 text-xs font-bold text-red-800 hover:bg-red-100"
+                        >
+                          <XCircle aria-hidden="true" className="h-4 w-4" />
+                          {locale === 'ar' ? 'إلغاء الجلسة' : 'Cancel Session'}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -604,6 +1092,203 @@ export default function AdminDashboardPage() {
           )}
         </div>
       ) : null}
+
+      {/* Level-1 QA: Session Text Audit Modal */}
+      {auditModal && (
+        <div
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAuditModal(null);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="session-audit-dialog-title"
+            className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-parchment-300 bg-white p-6 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-parchment-200 pb-4">
+              <div>
+                <h2 id="session-audit-dialog-title" className="text-lg font-bold text-emerald-950">
+                  {locale === 'ar' ? 'فحص سجل الجلسة (ضبط الجودة)' : 'Session Quality Audit'}
+                </h2>
+                <p className="mt-0.5 text-xs text-stone-600">
+                  {auditModal.session.student?.name} ← {auditModal.session.teacher?.name} •{' '}
+                  {locale === 'ar'
+                    ? `سورة ${getSurahMeta(auditModal.session.surahNumber).nameAr}`
+                    : `Surah ${getSurahMeta(auditModal.session.surahNumber).nameEn}`}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label={locale === 'ar' ? 'إغلاق' : 'Close'}
+                onClick={() => setAuditModal(null)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-stone-500 hover:bg-parchment-100"
+              >
+                <X aria-hidden="true" className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Timing & Flags Summary */}
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-parchment-200 bg-parchment-50 p-3">
+                <p className="flex items-center gap-1 text-[11px] font-semibold text-stone-600">
+                  <Clock aria-hidden="true" className="h-3.5 w-3.5 text-emerald-800" />
+                  {locale === 'ar' ? 'المدة الفعلية / المحجوزة' : 'Actual / Booked'}
+                </p>
+                <p className="mt-1 text-sm font-extrabold text-emerald-950">
+                  {auditModal.actualMinutes !== null
+                    ? `${auditModal.actualMinutes} / ${auditModal.session.durationMinutes} ${t(locale, 'minutes')}`
+                    : `— / ${auditModal.session.durationMinutes} ${t(locale, 'minutes')}`}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-parchment-200 bg-parchment-50 p-3">
+                <p className="text-[11px] font-semibold text-stone-600">
+                  {locale === 'ar' ? 'الالتزام بالموعد' : 'Punctuality'}
+                </p>
+                <p className="mt-1 text-sm font-extrabold text-emerald-950">
+                  {auditModal.lateMinutes === null
+                    ? locale === 'ar'
+                      ? 'جلسة فورية'
+                      : 'Instant Call'
+                    : auditModal.lateMinutes === 0
+                      ? locale === 'ar'
+                        ? 'في الوقت تماماً'
+                        : 'On Time'
+                      : locale === 'ar'
+                        ? `تأخر ${auditModal.lateMinutes} د`
+                        : `${auditModal.lateMinutes}m late`}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-parchment-200 bg-parchment-50 p-3">
+                <p className="flex items-center gap-1 text-[11px] font-semibold text-stone-600">
+                  <Star aria-hidden="true" className="h-3.5 w-3.5 text-amber-500" />
+                  {locale === 'ar' ? 'تقييم الطالب' : 'Student Rating'}
+                </p>
+                <p className="mt-1 text-sm font-extrabold text-emerald-950">
+                  {auditModal.session.review
+                    ? `★ ${auditModal.session.review.rating} / 5`
+                    : locale === 'ar'
+                      ? 'لا يوجد تقييم'
+                      : 'No rating'}
+                </p>
+              </div>
+            </div>
+
+            {auditModal.flags.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {auditModal.flags.map((f) => {
+                  const fm = getQualityAlertMeta(f, locale);
+                  return (
+                    <span
+                      key={f}
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${fm.cls}`}
+                    >
+                      {fm.label}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Teacher Summary & Review Comment */}
+            {(auditModal.session.teacherSummary || auditModal.session.review?.comment) && (
+              <div className="mt-4 space-y-2 rounded-2xl border border-emerald-800/15 bg-emerald-50/50 p-3.5 text-xs">
+                {auditModal.session.teacherSummary && (
+                  <p className="text-emerald-950">
+                    <span className="font-bold">{t(locale, 'summary')}: </span>
+                    {auditModal.session.teacherSummary}
+                  </p>
+                )}
+                {auditModal.session.nextHomework && (
+                  <p className="text-emerald-900">
+                    <span className="font-bold">{t(locale, 'nextHomework')}: </span>
+                    {auditModal.session.nextHomework}
+                  </p>
+                )}
+                {auditModal.session.review?.comment && (
+                  <p className="text-stone-800">
+                    <span className="font-bold">
+                      {locale === 'ar' ? 'تعليق الطالب: ' : 'Student Review: '}
+                    </span>
+                    {auditModal.session.review.comment}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Ayah Notes Log */}
+            <div className="mt-4">
+              <h3 className="flex items-center gap-1.5 text-xs font-bold text-emerald-950">
+                <NotebookPen aria-hidden="true" className="h-4 w-4 text-emerald-800" />
+                {locale === 'ar'
+                  ? `ملاحظات المعلم على الآيات (${auditModal.session.notes?.length ?? 0})`
+                  : `Teacher Ayah Notes (${auditModal.session.notes?.length ?? 0})`}
+              </h3>
+              {(auditModal.session.notes?.length ?? 0) === 0 ? (
+                <p className="mt-2 rounded-xl bg-parchment-50 p-3 text-xs text-stone-500">
+                  {locale === 'ar' ? 'لم تُدوّن ملاحظات في هذه الجلسة.' : 'No notes recorded.'}
+                </p>
+              ) : (
+                <div className="mt-2 space-y-1.5">
+                  {auditModal.session.notes?.map((n) => {
+                    const meta = getNoteCategoryMeta(n.category);
+                    return (
+                      <div
+                        key={n.id}
+                        className="rounded-xl border border-parchment-200 bg-white px-3 py-2 text-xs"
+                      >
+                        <span
+                          className="me-2 rounded px-1.5 py-0.5 text-[10px] font-bold"
+                          style={{ backgroundColor: meta.bg, color: meta.color }}
+                        >
+                          {meta[locale]} • {t(locale, 'ayah')} {n.ayahNumber}
+                        </span>
+                        <span className="text-stone-800">{n.text}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Persisted Chat Log */}
+            <div className="mt-4">
+              <h3 className="flex items-center gap-1.5 text-xs font-bold text-emerald-950">
+                <MessageSquare aria-hidden="true" className="h-4 w-4 text-emerald-800" />
+                {locale === 'ar'
+                  ? `سجل المحادثة النصية (${auditModal.chatMessages.length})`
+                  : `Session Text Chat Log (${auditModal.chatMessages.length})`}
+              </h3>
+              {auditModal.chatMessages.length === 0 ? (
+                <p className="mt-2 rounded-xl bg-parchment-50 p-3 text-xs text-stone-500">
+                  {locale === 'ar'
+                    ? 'لا توجد رسائل نصية مسجلة في هذه الجلسة.'
+                    : 'No chat messages recorded in this session.'}
+                </p>
+              ) : (
+                <div className="mt-2 max-h-48 space-y-1.5 overflow-y-auto rounded-xl bg-parchment-50 p-3">
+                  {auditModal.chatMessages.map((m) => (
+                    <div key={m.id} className="rounded-lg bg-white px-3 py-2 text-xs shadow-xs">
+                      <span className="font-bold text-emerald-900">{m.senderName}: </span>
+                      <span className="text-stone-800">{m.text}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <p className="mt-4 text-[11px] text-stone-500">
+              {locale === 'ar'
+                ? 'خصوصية الجلسات محفوظة: الفحص يشمل المواعيد والملاحظات والنصوص فقط دون أي تسجيل صوتي أو مرئي.'
+                : 'Privacy preserved: Audit includes timing, notes, and text chat only — no audio or video recordings.'}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

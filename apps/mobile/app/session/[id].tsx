@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,11 +18,13 @@ import {
   getSurahMeta,
   loadSurahAyahs,
   NOTE_CATEGORIES,
+  REPORT_REASONS_LIST,
   shouldHideMushafForSteps,
   t,
   type AyahItem,
   type MushafSyncState,
   type NoteCategory,
+  type ReportReason,
   type SessionDTO,
   type SessionGoalStepDTO,
   type SessionNoteDTO,
@@ -51,6 +54,9 @@ export default function MobileSessionRoomScreen() {
   const [hideAyahsForStudent, setHideAyahsForStudent] = useState(false);
   const [revealedAyahs, setRevealedAyahs] = useState<number[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [showReportBox, setShowReportBox] = useState(false);
+  const [reportReason, setReportReason] = useState<ReportReason>('AUDIO_TECH_ISSUE');
+  const [reportDetails, setReportDetails] = useState('');
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 30_000);
@@ -241,6 +247,22 @@ export default function MobileSessionRoomScreen() {
     router.back();
   };
 
+  const submitReport = async () => {
+    if (!session) return;
+    await api.reportSessionIssue(session.id, {
+      reason: reportReason,
+      details: reportDetails.trim(),
+    });
+    setShowReportBox(false);
+    setReportDetails('');
+    Alert.alert(
+      locale === 'ar' ? 'تم استلام البلاغ' : 'Report Sent',
+      locale === 'ar'
+        ? 'تم إرسال بلاغك لإدارة ضبط الجودة بنجاح.'
+        : 'Your report has been sent to Quality Assurance.',
+    );
+  };
+
   if (loading || !session) {
     return <ActivityIndicator color={Colors.emerald} style={{ marginTop: 60 }} />;
   }
@@ -369,6 +391,14 @@ export default function MobileSessionRoomScreen() {
           )}
           <TouchableOpacity
             accessibilityRole="button"
+            accessibilityLabel={locale === 'ar' ? 'الإبلاغ عن مشكلة' : 'Report issue'}
+            style={[styles.ctrlBtn, { backgroundColor: '#B45309' }]}
+            onPress={() => setShowReportBox((v) => !v)}
+          >
+            <Text style={styles.ctrlText}>{locale === 'ar' ? 'إبلاغ' : 'Report'}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
             accessibilityLabel={
               isTeacher ? t(locale, 'endSession') : locale === 'ar' ? 'مغادرة الجلسة' : 'Leave session'
             }
@@ -381,6 +411,62 @@ export default function MobileSessionRoomScreen() {
           </TouchableOpacity>
         </View>
       </View>
+
+      {showReportBox && (
+        <View style={styles.notesCard}>
+          <Text style={styles.sectionTitle}>
+            {locale === 'ar' ? 'الإبلاغ عن مشكلة لإدارة الجودة' : 'Report Issue to Quality Team'}
+          </Text>
+          <View style={styles.catRow}>
+            {REPORT_REASONS_LIST.map((r) => (
+              <TouchableOpacity
+                key={r.code}
+                accessibilityRole="button"
+                onPress={() => setReportReason(r.code)}
+                style={[
+                  styles.catPill,
+                  {
+                    backgroundColor: reportReason === r.code ? Colors.emerald : Colors.parchment,
+                    borderWidth: 1,
+                    borderColor: Colors.parchmentBorder,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontWeight: '700',
+                    color: reportReason === r.code ? '#FFF' : Colors.emeraldDark,
+                  }}
+                >
+                  {r[locale]}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <TextInput
+            value={reportDetails}
+            onChangeText={setReportDetails}
+            placeholder={
+              locale === 'ar' ? 'تفاصيل إضافية (اختياري)...' : 'Additional details (optional)...'
+            }
+            style={styles.input}
+          />
+          <View style={styles.noteEditActions}>
+            <TouchableOpacity style={styles.noteSaveSmallBtn} onPress={submitReport}>
+              <Text style={styles.ctrlText}>
+                {locale === 'ar' ? 'إرسال البلاغ' : 'Submit Report'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.noteCancelSmallBtn}
+              onPress={() => setShowReportBox(false)}
+            >
+              <Text style={styles.noteCancelText}>{locale === 'ar' ? 'إلغاء' : 'Cancel'}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
 
       {(goalSteps.length > 0 || session.studentGoal) && (
         <View style={styles.goalCard}>

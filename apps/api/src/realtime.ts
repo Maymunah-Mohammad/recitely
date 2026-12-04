@@ -7,6 +7,7 @@ import type {
   SessionNoteDTO,
 } from '@recitly/shared';
 import { verifyAuthToken } from './auth';
+import { prisma } from './db';
 
 let ioInstance: SocketServer | null = null;
 const sessionMushafState = new Map<string, MushafSyncState>();
@@ -47,6 +48,35 @@ export function initRealtime(httpServer: HttpServer): SocketServer {
         userId: socket.data.userId || socket.id,
       });
 
+      // Level-1 QA: Record first room join timestamp for Teacher & Student punctuality tracking
+      const joiningUserId = socket.data.userId as string | undefined;
+      if (joiningUserId) {
+        const now = new Date();
+        prisma.session
+          .findUnique({
+            where: { id: sessionId },
+            select: { teacherId: true, studentId: true, teacherJoinedAt: true, studentJoinedAt: true },
+          })
+          .then((sess) => {
+            if (!sess) return;
+            if (sess.teacherId === joiningUserId && !sess.teacherJoinedAt) {
+              return prisma.session.update({
+                where: { id: sessionId },
+                data: { teacherJoinedAt: now },
+              });
+            }
+            if (sess.studentId === joiningUserId && !sess.studentJoinedAt) {
+              return prisma.session.update({
+                where: { id: sessionId },
+                data: { studentJoinedAt: now },
+              });
+            }
+          })
+          .catch(() => {
+            // Non-blocking QA telemetry
+          });
+      }
+
       const currentMushaf = sessionMushafState.get(sessionId);
       if (currentMushaf) {
         socket.emit('mushaf:sync', currentMushaf);
@@ -70,12 +100,28 @@ export function initRealtime(httpServer: HttpServer): SocketServer {
 
     socket.on('chat:message', (msg: Omit<SessionChatMessage, 'id' | 'createdAt'>) => {
       if (!msg?.sessionId || !msg.text?.trim()) return;
+      const cleanText = msg.text.trim();
       const full: SessionChatMessage = {
         ...msg,
+        text: cleanText,
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         createdAt: new Date().toISOString(),
       };
       io.to(`session:${msg.sessionId}`).emit('chat:message', full);
+
+      // Level-1 QA: Persist text chat messages for quality audit when a report is reviewed
+      prisma.sessionChatLog
+        .create({
+          data: {
+            sessionId: msg.sessionId,
+            senderId: msg.senderId || (socket.data.userId as string) || 'unknown',
+            senderName: msg.senderName || 'مستخدم',
+            text: cleanText,
+          },
+        })
+        .catch(() => {
+          // Non-blocking log persistence
+        });
     });
 
     // WebRTC peer-to-peer signaling

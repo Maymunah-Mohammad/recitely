@@ -34,6 +34,90 @@ export type SessionStatus =
 export type NoteCategory = 'HIFZ' | 'TAJWEED' | 'TASHKEEL' | 'GENERAL';
 export type BookingNoticeUnit = 'MINUTES' | 'HOURS' | 'DAYS';
 
+export type ReportReason =
+  | 'NO_SHOW_OR_LATE'
+  | 'SHORT_SESSION'
+  | 'AUDIO_TECH_ISSUE'
+  | 'TEACHING_QUALITY'
+  | 'INAPPROPRIATE_BEHAVIOR'
+  | 'OTHER';
+
+export type ReportStatus = 'OPEN' | 'REVIEWING' | 'RESOLVED' | 'DISMISSED';
+
+export type QualityAlertCode =
+  | 'OPEN_REPORT'
+  | 'LOW_RATING'
+  | 'SHORT_SESSION'
+  | 'TEACHER_LATE'
+  | 'NO_FEEDBACK'
+  | 'DECLINED_OR_CANCELLED';
+
+export interface SessionReportDTO {
+  id: string;
+  sessionId: string;
+  reporterId: string;
+  reporterName?: string;
+  reporterRole: 'STUDENT' | 'TEACHER';
+  reason: ReportReason;
+  details: string;
+  status: ReportStatus;
+  adminNotes: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  sessionSummary?: {
+    surahNumber: number;
+    studentName: string;
+    teacherName: string;
+    scheduledAt: string | null;
+    status: SessionStatus;
+  };
+}
+
+export interface AdminQualityAlertDTO {
+  sessionId: string;
+  studentName: string;
+  teacherId: string;
+  teacherName: string;
+  surahNumber: number;
+  status: SessionStatus;
+  bookedMinutes: number;
+  actualMinutes: number | null;
+  lateMinutes: number | null;
+  notesCount: number;
+  rating: number | null;
+  flags: QualityAlertCode[];
+  severity: 'HIGH' | 'MEDIUM';
+  createdAt: string;
+}
+
+export interface AdminTeacherQualityDTO {
+  teacherId: string;
+  name: string;
+  email: string;
+  totalSessions: number;
+  completedSessions: number;
+  cancelledOrDeclined: number;
+  onTimeRate: number; // 0..100
+  avgDurationRatio: number; // 0..100 (% of booked minutes)
+  avgNotesPerSession: number;
+  lowRatingsCount: number;
+  openReportsCount: number;
+  ratingAvg: number;
+  qualityScore: number; // 0..100
+  standing: 'EXCELLENT' | 'GOOD' | 'NEEDS_ATTENTION';
+}
+
+export interface AdminSessionAuditDTO {
+  session: SessionDTO;
+  teacherJoinedAt: string | null;
+  studentJoinedAt: string | null;
+  actualMinutes: number | null;
+  lateMinutes: number | null;
+  flags: QualityAlertCode[];
+  chatMessages: SessionChatMessage[];
+  reports: SessionReportDTO[];
+}
+
 export interface AvailabilitySlotDTO {
   id?: string;
   dayOfWeek: number; // 0 (Sunday) .. 6 (Saturday)
@@ -239,4 +323,13 @@ export interface AdminOverviewDTO {
   teachers: AdminTeacherItemDTO[];
   students: AdminStudentItemDTO[];
   recentSessions: SessionDTO[];
+  quality: {
+    openReportsCount: number;
+    flaggedSessionsCount: number;
+    lowRatingCount: number;
+    avgOnTimeRate: number;
+    reports: SessionReportDTO[];
+    alerts: AdminQualityAlertDTO[];
+    teacherScorecards: AdminTeacherQualityDTO[];
+  };
 }

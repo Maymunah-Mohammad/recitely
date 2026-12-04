@@ -29,6 +29,7 @@ model User {
   sessionNotes    SessionNote[]
   reviewsGiven    Review[]        @relation("StudentReviews")
   reviewsReceived Review[]        @relation("TeacherReviews")
+  sessionReports  SessionReport[]
 }
 
 model TeacherProfile {
@@ -81,6 +82,8 @@ model Session {
   scheduledAt     DateTime?
   startedAt       DateTime?
   endedAt         DateTime?
+  teacherJoinedAt DateTime?
+  studentJoinedAt DateTime?
   durationMinutes Int           @default(20)
   surahNumber     Int           @default(1)
   ayahFrom        Int           @default(1)
@@ -93,6 +96,8 @@ model Session {
   updatedAt       DateTime      @updatedAt
 
   notes           SessionNote[]
+  chatMessages    SessionChatLog[]
+  reports         SessionReport[]
   review          Review?
 }
 
@@ -120,4 +125,29 @@ model Review {
   rating    Int
   comment   String   @default("")
   createdAt DateTime @default(now())
+}
+
+model SessionReport {
+  id           String    @id @default(cuid())
+  sessionId    String
+  session      Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  reporterId   String
+  reporter     User      @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  reporterRole String    @default("STUDENT") // STUDENT | TEACHER
+  reason       String    @default("OTHER") // NO_SHOW_OR_LATE | SHORT_SESSION | AUDIO_TECH_ISSUE | TEACHING_QUALITY | INAPPROPRIATE_BEHAVIOR | OTHER
+  details      String    @default("")
+  status       String    @default("OPEN") // OPEN | REVIEWING | RESOLVED | DISMISSED
+  adminNotes   String?
+  resolvedAt   DateTime?
+  createdAt    DateTime  @default(now())
+}
+
+model SessionChatLog {
+  id         String   @id @default(cuid())
+  sessionId  String
+  session    Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  senderId   String
+  senderName String
+  text       String
+  createdAt  DateTime @default(now())
 }
