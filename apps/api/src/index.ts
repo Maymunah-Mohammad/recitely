@@ -9,6 +9,7 @@ import { adminRouter } from './routes/admin';
 import { initRealtime } from './realtime';
 
 const app = express();
+app.set('trust proxy', 1);
 const port = Number(process.env.PORT || 4000);
 
 app.use(

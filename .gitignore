@@ -10,4 +10,6 @@ dist/
 .env
 .env.*
 !.env.example
+client_secret*.json
+*.p8
 .DS_Store

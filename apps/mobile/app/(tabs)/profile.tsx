@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  Linking,
   ScrollView,
   StyleSheet,
   Text,
@@ -46,6 +47,37 @@ export default function ProfileScreen() {
       Alert.alert('Login failed', err instanceof Error ? err.message : 'Check credentials & API URL');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleSocialLogin = async (provider: 'google' | 'apple') => {
+    try {
+      const providers = await api.getAuthProviders();
+      if (provider === 'apple' && !providers.apple) {
+        Alert.alert(
+          locale === 'ar' ? 'الدخول بحساب Apple' : 'Sign in with Apple',
+          locale === 'ar'
+            ? 'زر الدخول بحساب Apple جاهز — سيتم تفعيله فور إضافة مفاتيح Apple Developer.'
+            : 'Sign in with Apple is ready and waiting for Apple Developer keys.',
+        );
+        return;
+      }
+      if (provider === 'google' && !providers.google) {
+        Alert.alert(
+          locale === 'ar' ? 'الدخول بحساب Google' : 'Sign in with Google',
+          locale === 'ar'
+            ? 'الدخول عبر Google غير مفعّل بعد على هذا الخادم.'
+            : 'Google Sign-In is not enabled on this server yet.',
+        );
+        return;
+      }
+      const cleanBase = apiUrl.replace(/\/+$/, '');
+      await Linking.openURL(`${cleanBase}/api/auth/${provider}`);
+    } catch (err) {
+      Alert.alert(
+        locale === 'ar' ? 'تعذّر فتح رابط الدخول' : 'Unable to start sign-in',
+        err instanceof Error ? err.message : 'Check API URL',
+      );
     }
   };
 
@@ -104,6 +136,34 @@ export default function ProfileScreen() {
         <View style={styles.card}>
           <Text style={styles.title}>{t(locale, 'login')}</Text>
           <Text style={styles.sub}>{t(locale, 'brandTagline')}</Text>
+
+          <TouchableOpacity
+            style={styles.googleBtn}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel={locale === 'ar' ? 'المتابعة بحساب Google' : 'Continue with Google'}
+            onPress={() => handleSocialLogin('google')}
+          >
+            <Text style={styles.googleBtnText}>
+              G  {locale === 'ar' ? 'المتابعة بحساب Google' : 'Continue with Google'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.appleBtn}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel={locale === 'ar' ? 'المتابعة بحساب Apple' : 'Continue with Apple'}
+            onPress={() => handleSocialLogin('apple')}
+          >
+            <Text style={styles.appleBtnText}>
+                {locale === 'ar' ? 'المتابعة بحساب Apple' : 'Continue with Apple'}
+            </Text>
+          </TouchableOpacity>
+
+          <Text style={styles.dividerText}>
+            {locale === 'ar' ? '— أو بالبريد الإلكتروني وكلمة المرور —' : '— Or with Email & Password —'}
+          </Text>
 
           <View style={styles.demoRow}>
             <TouchableOpacity
@@ -260,5 +320,31 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.parchmentBorder,
     backgroundColor: Colors.parchment,
+  },
+  googleBtn: {
+    minHeight: 48,
+    backgroundColor: '#FFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#D6D3D1',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  googleBtnText: { color: '#1C1917', fontWeight: '700', fontSize: 14 },
+  appleBtn: {
+    minHeight: 48,
+    backgroundColor: '#0C0A09',
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  appleBtnText: { color: '#FFF', fontWeight: '700', fontSize: 14 },
+  dividerText: {
+    textAlign: 'center',
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginVertical: 2,
   },
 });

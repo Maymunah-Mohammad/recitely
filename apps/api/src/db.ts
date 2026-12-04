@@ -125,6 +125,8 @@ export function serializeUser(
     gender: string;
     preferredLocale: string;
     spokenLanguagesJson?: string;
+    authProvider?: string;
+    onboardingCompleted?: boolean;
     avatarUrl: string | null;
     teacherProfile?: Parameters<typeof serializeTeacherProfile>[0] | null;
   },
@@ -138,6 +140,11 @@ export function serializeUser(
     gender: user.gender as Gender,
     preferredLocale: (user.preferredLocale === 'en' ? 'en' : 'ar') as Locale,
     spokenLanguages: parseJsonArray<LanguageCode>(user.spokenLanguagesJson, ['ar']),
+    authProvider:
+      user.authProvider === 'GOOGLE' || user.authProvider === 'APPLE'
+        ? user.authProvider
+        : 'LOCAL',
+    onboardingCompleted: user.onboardingCompleted ?? true,
     avatarUrl: user.avatarUrl,
     teacherProfile: user.teacherProfile
       ? serializeTeacherProfile(user.teacherProfile, isInActiveSession)

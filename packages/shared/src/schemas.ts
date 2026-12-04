@@ -63,6 +63,27 @@ export const updateUserLanguagesSchema = z.object({
   spokenLanguages: z.array(languageEnum).min(1),
 });
 
+export const completeOAuthOnboardingSchema = z
+  .object({
+    role: roleEnum,
+    gender: genderEnum,
+    spokenLanguages: z.array(languageEnum).min(1),
+    country: z.string().max(60).optional(),
+    hasIjazah: z.boolean().optional(),
+    ijazahDetails: z.string().max(300).optional(),
+    riwayat: z.array(riwayahEnum).optional(),
+    specialties: z.array(specialtyEnum).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.role === 'TEACHER' && data.spokenLanguages.length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['spokenLanguages'],
+        message: 'يجب تحديد لغة واحدة على الأقل تقبلها من الطلاب قبل تفعيل صفحة المعلم',
+      });
+    }
+  });
+
 export const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),

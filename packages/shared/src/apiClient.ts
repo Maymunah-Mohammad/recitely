@@ -77,6 +77,15 @@ export function createRecitlyClient(config: RecitlyClientConfig) {
         body: JSON.stringify({ spokenLanguages }),
       });
     },
+    getAuthProviders() {
+      return request<{ google: boolean; apple: boolean }>('/api/auth/providers');
+    },
+    completeOAuthOnboarding(payload: Record<string, unknown>) {
+      return request<AuthResponseDTO>('/api/auth/complete-onboarding', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
 
     // Teachers
     listTeachers(filters: TeacherFilterParams = {}) {

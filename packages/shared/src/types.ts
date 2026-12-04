@@ -76,6 +76,8 @@ export interface UserDTO {
   gender: Gender;
   preferredLocale: Locale;
   spokenLanguages: LanguageCode[];
+  authProvider?: 'LOCAL' | 'GOOGLE' | 'APPLE';
+  onboardingCompleted?: boolean;
   avatarUrl: string | null;
   teacherProfile?: TeacherProfileDTO | null;
 }

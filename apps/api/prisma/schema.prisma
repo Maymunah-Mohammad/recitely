@@ -16,6 +16,9 @@ model User {
   gender              String          @default("MALE") // MALE | FEMALE
   preferredLocale     String          @default("ar") // ar | en
   spokenLanguagesJson String          @default("[\"ar\"]")
+  authProvider        String          @default("LOCAL") // LOCAL | GOOGLE | APPLE
+  providerId          String?
+  onboardingCompleted Boolean         @default(true)
   avatarUrl           String?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
