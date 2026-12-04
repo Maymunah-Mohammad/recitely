@@ -435,10 +435,13 @@ export interface SurahMasteryItemDTO {
   nameEn: string;
   ayahCount: number;
   juzNumbers: number[];
+  selectedRiwayah: RiwayahCode;
   sessionsCount: number;
   totalMinutes: number;
   ayahsCovered: number;
   coveragePercent: number;
+  masteryPercent: number;
+  completedTracksCount: number;
   tracks: {
     hifz: boolean;
     revision: boolean;
@@ -455,11 +458,13 @@ export interface SurahMasteryItemDTO {
 }
 
 export interface StudentMushafMapDTO {
+  selectedRiwayah: RiwayahCode;
   surahsStarted: number;
   surahsHifz: number;
   surahsTilawahOrTajweed: number;
   surahsIjazahTrack: number;
   uniqueRiwayat: RiwayahCode[];
+  riwayahSurahCounts: Partial<Record<RiwayahCode, number>>;
   totalAyahsCovered: number;
   totalMushafAyahs: number;
   surahs: SurahMasteryItemDTO[];

@@ -921,16 +921,47 @@ const RIWAYAH_KEYWORDS: Array<{ code: RiwayahCode; keywords: string[] }> = [
   { code: 'HAFS', keywords: ['حفص', 'hafs'] },
 ];
 
-export function buildStudentMushafMap(sessions: SessionDTO[]): StudentMushafMapDTO {
+function detectSessionRiwayat(s: SessionDTO): RiwayahCode[] {
+  const goalLower = (s.studentGoal ?? '').toLowerCase();
+  const matched: RiwayahCode[] = [];
+  for (const rk of RIWAYAH_KEYWORDS) {
+    if (rk.keywords.some((kw) => goalLower.includes(kw))) {
+      matched.push(rk.code);
+    }
+  }
+  if (matched.length > 0) return matched;
+  const primaryRiwayah = s.teacher?.teacherProfile?.riwayat?.[0] ?? 'HAFS';
+  return [primaryRiwayah];
+}
+
+export function buildStudentMushafMap(
+  sessions: SessionDTO[],
+  selectedRiwayah: RiwayahCode = 'HAFS',
+): StudentMushafMapDTO {
   const completed = sessions.filter((s) => s.status === 'COMPLETED');
-  const bySurah = new Map<number, SessionDTO[]>();
+  const bySurahAll = new Map<number, SessionDTO[]>();
+  const allRiwayat = new Set<RiwayahCode>();
+  const riwayahSurahSets = new Map<RiwayahCode, Set<number>>();
+
   for (const s of completed) {
-    const list = bySurah.get(s.surahNumber) ?? [];
+    const list = bySurahAll.get(s.surahNumber) ?? [];
     list.push(s);
-    bySurah.set(s.surahNumber, list);
+    bySurahAll.set(s.surahNumber, list);
+
+    const sessionRiwayat = detectSessionRiwayat(s);
+    for (const r of sessionRiwayat) {
+      allRiwayat.add(r);
+      const sSet = riwayahSurahSets.get(r) ?? new Set<number>();
+      sSet.add(s.surahNumber);
+      riwayahSurahSets.set(r, sSet);
+    }
   }
 
-  const allRiwayat = new Set<RiwayahCode>();
+  const riwayahSurahCounts: Partial<Record<RiwayahCode, number>> = {};
+  for (const [r, set] of riwayahSurahSets.entries()) {
+    riwayahSurahCounts[r] = set.size;
+  }
+
   let surahsStarted = 0;
   let surahsHifz = 0;
   let surahsTilawahOrTajweed = 0;
@@ -939,8 +970,20 @@ export function buildStudentMushafMap(sessions: SessionDTO[]): StudentMushafMapD
   const totalMushafAyahs = SURAHS.reduce((sum, s) => sum + s.ayahCount, 0);
 
   const surahs: SurahMasteryItemDTO[] = SURAHS.map((meta) => {
-    const list = bySurah.get(meta.number) ?? [];
+    const allSurahSessions = bySurahAll.get(meta.number) ?? [];
     const juzNumbers = getJuzNumbersForSurah(meta.number);
+
+    // Collect all Riwayat this Surah has ever been recited in (for cross-Riwayah awareness)
+    const surahRiwayatSet = new Set<RiwayahCode>();
+    for (const s of allSurahSessions) {
+      for (const r of detectSessionRiwayat(s)) {
+        surahRiwayatSet.add(r);
+      }
+    }
+    const riwayat = Array.from(surahRiwayatSet);
+
+    // Filter sessions strictly to the currently selected Riwayah so each Riwayah has independent mastery tracks
+    const list = allSurahSessions.filter((s) => detectSessionRiwayat(s).includes(selectedRiwayah));
 
     if (list.length === 0) {
       return {
@@ -949,10 +992,13 @@ export function buildStudentMushafMap(sessions: SessionDTO[]): StudentMushafMapD
         nameEn: meta.nameEn,
         ayahCount: meta.ayahCount,
         juzNumbers,
+        selectedRiwayah,
         sessionsCount: 0,
         totalMinutes: 0,
         ayahsCovered: 0,
         coveragePercent: 0,
+        masteryPercent: 0,
+        completedTracksCount: 0,
         tracks: {
           hifz: false,
           revision: false,
@@ -960,7 +1006,7 @@ export function buildStudentMushafMap(sessions: SessionDTO[]): StudentMushafMapD
           tajweed: false,
           ijazah: false,
         },
-        riwayat: [],
+        riwayat,
         certifiedTeacherSessions: 0,
         tajweedRulesPracticed: [],
         lastSessionAt: null,
@@ -970,6 +1016,13 @@ export function buildStudentMushafMap(sessions: SessionDTO[]): StudentMushafMapD
     }
 
     const coveredAyahSet = new Set<number>();
+    const trackAyahSets = {
+      hifz: new Set<number>(),
+      revision: new Set<number>(),
+      tilawah: new Set<number>(),
+      tajweed: new Set<number>(),
+      ijazah: new Set<number>(),
+    };
     const tracks = {
       hifz: false,
       revision: false,
@@ -977,7 +1030,6 @@ export function buildStudentMushafMap(sessions: SessionDTO[]): StudentMushafMapD
       tajweed: false,
       ijazah: false,
     };
-    const riwayatSet = new Set<RiwayahCode>();
     const teacherSet = new Set<string>();
     const tajweedTotals = new Map<TajweedRuleCode, number>();
     let totalMinutes = 0;
@@ -1004,76 +1056,58 @@ export function buildStudentMushafMap(sessions: SessionDTO[]): StudentMushafMapD
       const goalLower = (s.studentGoal ?? '').toLowerCase();
       const noteCats = new Set((s.notes ?? []).map((n) => n.category));
 
-      let matchedAnyTrack = false;
+      const sessionTracks = {
+        hifz:
+          stepCodes.has('NEW_HIFZ') ||
+          goalLower.includes('حفظ') ||
+          goalLower.includes('تسميع') ||
+          goalLower.includes('hifz') ||
+          goalLower.includes('memoriz') ||
+          noteCats.has('HIFZ'),
+        revision:
+          stepCodes.has('REVISION') ||
+          goalLower.includes('مراجعة') ||
+          goalLower.includes('revision') ||
+          goalLower.includes('review'),
+        tilawah:
+          stepCodes.has('TILAWAH') ||
+          goalLower.includes('تلاوة') ||
+          goalLower.includes('قراءة') ||
+          goalLower.includes('tilawah') ||
+          goalLower.includes('reading'),
+        tajweed:
+          stepCodes.has('TAJWEED') ||
+          stepCodes.has('MAKHARIJ') ||
+          goalLower.includes('تجويد') ||
+          goalLower.includes('مخارج') ||
+          goalLower.includes('tajweed') ||
+          noteCats.has('TAJWEED') ||
+          (s.tajweedErrors?.length ?? 0) > 0,
+        ijazah:
+          stepCodes.has('IJAZAH') ||
+          goalLower.includes('إجازة') ||
+          goalLower.includes('اجازة') ||
+          goalLower.includes('ijazah'),
+      };
+
       if (
-        stepCodes.has('NEW_HIFZ') ||
-        goalLower.includes('حفظ') ||
-        goalLower.includes('تسميع') ||
-        goalLower.includes('hifz') ||
-        goalLower.includes('memoriz') ||
-        noteCats.has('HIFZ')
+        !sessionTracks.hifz &&
+        !sessionTracks.revision &&
+        !sessionTracks.tilawah &&
+        !sessionTracks.tajweed &&
+        !sessionTracks.ijazah
       ) {
-        tracks.hifz = true;
-        matchedAnyTrack = true;
-      }
-      if (
-        stepCodes.has('REVISION') ||
-        goalLower.includes('مراجعة') ||
-        goalLower.includes('revision') ||
-        goalLower.includes('review')
-      ) {
-        tracks.revision = true;
-        matchedAnyTrack = true;
-      }
-      if (
-        stepCodes.has('TILAWAH') ||
-        goalLower.includes('تلاوة') ||
-        goalLower.includes('قراءة') ||
-        goalLower.includes('tilawah') ||
-        goalLower.includes('reading')
-      ) {
-        tracks.tilawah = true;
-        matchedAnyTrack = true;
-      }
-      if (
-        stepCodes.has('TAJWEED') ||
-        stepCodes.has('MAKHARIJ') ||
-        goalLower.includes('تجويد') ||
-        goalLower.includes('مخارج') ||
-        goalLower.includes('tajweed') ||
-        noteCats.has('TAJWEED') ||
-        (s.tajweedErrors?.length ?? 0) > 0
-      ) {
-        tracks.tajweed = true;
-        matchedAnyTrack = true;
-      }
-      if (
-        stepCodes.has('IJAZAH') ||
-        goalLower.includes('إجازة') ||
-        goalLower.includes('اجازة') ||
-        goalLower.includes('ijazah')
-      ) {
-        tracks.ijazah = true;
-        matchedAnyTrack = true;
-      }
-      if (!matchedAnyTrack) {
-        tracks.tilawah = true;
+        sessionTracks.tilawah = true;
       }
 
-      // Detect Riwayat from goal text or teacher's primary Riwayah
-      let matchedGoalRiwayah = false;
-      for (const rk of RIWAYAH_KEYWORDS) {
-        if (rk.keywords.some((kw) => goalLower.includes(kw))) {
-          riwayatSet.add(rk.code);
-          allRiwayat.add(rk.code);
-          matchedGoalRiwayah = true;
+      (['hifz', 'revision', 'tilawah', 'tajweed', 'ijazah'] as const).forEach((key) => {
+        if (sessionTracks[key]) {
+          tracks[key] = true;
+          for (let a = from; a <= to; a++) {
+            trackAyahSets[key].add(a);
+          }
         }
-      }
-      if (!matchedGoalRiwayah) {
-        const primaryRiwayah = s.teacher?.teacherProfile?.riwayat?.[0] ?? 'HAFS';
-        riwayatSet.add(primaryRiwayah);
-        allRiwayat.add(primaryRiwayah);
-      }
+      });
 
       for (const err of s.tajweedErrors ?? []) {
         tajweedTotals.set(err.ruleCode, (tajweedTotals.get(err.ruleCode) ?? 0) + err.count);
@@ -1082,6 +1116,15 @@ export function buildStudentMushafMap(sessions: SessionDTO[]): StudentMushafMapD
 
     const ayahsCovered = coveredAyahSet.size;
     const coveragePercent = Math.min(100, Math.round((ayahsCovered / meta.ayahCount) * 100));
+
+    // Honest Mastery %: Each of the 5 mastery tracks contributes up to 20% weighted by ayahs covered in that track
+    const rawMastery = (
+      ['hifz', 'revision', 'tilawah', 'tajweed', 'ijazah'] as const
+    ).reduce((acc, key) => acc + (trackAyahSets[key].size / meta.ayahCount) * 20, 0);
+    const masteryPercent = Math.min(100, Math.max(1, Math.round(rawMastery)));
+    const completedTracksCount = (
+      ['hifz', 'revision', 'tilawah', 'tajweed', 'ijazah'] as const
+    ).filter((key) => tracks[key]).length;
 
     surahsStarted += 1;
     if (tracks.hifz || tracks.revision) surahsHifz += 1;
@@ -1099,12 +1142,15 @@ export function buildStudentMushafMap(sessions: SessionDTO[]): StudentMushafMapD
       nameEn: meta.nameEn,
       ayahCount: meta.ayahCount,
       juzNumbers,
+      selectedRiwayah,
       sessionsCount: sorted.length,
       totalMinutes,
       ayahsCovered,
       coveragePercent,
+      masteryPercent,
+      completedTracksCount,
       tracks,
-      riwayat: Array.from(riwayatSet),
+      riwayat,
       certifiedTeacherSessions,
       tajweedRulesPracticed,
       lastSessionAt: sorted[0]?.endedAt ?? sorted[0]?.createdAt ?? null,
@@ -1122,11 +1168,13 @@ export function buildStudentMushafMap(sessions: SessionDTO[]): StudentMushafMapD
   });
 
   return {
+    selectedRiwayah,
     surahsStarted,
     surahsHifz,
     surahsTilawahOrTajweed,
     surahsIjazahTrack,
     uniqueRiwayat: Array.from(allRiwayat),
+    riwayahSurahCounts,
     totalAyahsCovered,
     totalMushafAyahs,
     surahs,

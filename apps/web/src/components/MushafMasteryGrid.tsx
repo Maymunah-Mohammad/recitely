@@ -20,6 +20,7 @@ import {
   JUZ_SURAH_RANGES,
   RIWAYAT_LIST,
   type Locale,
+  type RiwayahCode,
   type SessionDTO,
   type SurahMasteryItemDTO,
 } from '@recitly/shared';
@@ -33,7 +34,11 @@ interface MushafMasteryGridProps {
 }
 
 export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGridProps) {
-  const map = useMemo(() => buildStudentMushafMap(sessions), [sessions]);
+  const [selectedRiwayah, setSelectedRiwayah] = useState<RiwayahCode>('HAFS');
+  const map = useMemo(
+    () => buildStudentMushafMap(sessions, selectedRiwayah),
+    [sessions, selectedRiwayah],
+  );
   const [filter, setFilter] = useState<SurahFilter>('all');
   const [juzFilter, setJuzFilter] = useState<number>(0); // 0 = all 30 Juz
   const [query, setQuery] = useState('');
@@ -77,6 +82,7 @@ export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGr
     });
   }, [map.surahs, juzFilter, filter, query]);
 
+  const activeRiwayahLabel = getRiwayahLabel(selectedRiwayah, locale);
   const overallPercent = Math.round((map.surahsStarted / 114) * 100);
   const unstartedCount = 114 - map.surahsStarted;
 
@@ -95,30 +101,91 @@ export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGr
       aria-label={locale === 'ar' ? 'خريطة المصحف الكامل' : 'Full Mushaf Mastery Map'}
       className="mt-6 space-y-5"
     >
-      {/* Hero Banner & Full-Mushaf KPI Cards */}
+      {/* Top Riwayah Switcher Bar */}
+      <div className="rounded-2xl border border-emerald-800/20 bg-white p-4 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <BookOpen aria-hidden="true" className="h-4 w-4 text-emerald-800" />
+            <span className="text-xs font-extrabold text-emerald-950">
+              {locale === 'ar'
+                ? 'مُبدّل الرواية — مسارات الإتقان مستقلة لكل رواية:'
+                : 'Riwayah Switcher — Mastery tracks are independent per Riwayah:'}
+            </span>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-500/60 bg-gold-50 px-3 py-1 text-[11px] font-extrabold text-emerald-950">
+            <Sparkles aria-hidden="true" className="h-3 w-3 text-gold-600" />
+            {locale === 'ar'
+              ? `الرواية المعروضة الآن: ${activeRiwayahLabel}`
+              : `Viewing Riwayah: ${activeRiwayahLabel}`}
+          </span>
+        </div>
+
+        <div
+          role="radiogroup"
+          aria-label={locale === 'ar' ? 'اختر الرواية لعرض تقدمك فيها' : 'Select Riwayah'}
+          className="mt-3 flex flex-wrap gap-1.5"
+        >
+          {RIWAYAT_LIST.map((r) => {
+            const isActive = selectedRiwayah === r.code;
+            const surahCount = map.riwayahSurahCounts[r.code] ?? 0;
+            return (
+              <button
+                key={r.code}
+                type="button"
+                role="radio"
+                aria-checked={isActive}
+                onClick={() => setSelectedRiwayah(r.code)}
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                  isActive
+                    ? 'border-emerald-800 bg-emerald-800 text-white shadow-xs'
+                    : surahCount > 0
+                      ? 'border-emerald-700/40 bg-emerald-50/70 text-emerald-950 hover:bg-emerald-100/70'
+                      : 'border-parchment-300 bg-parchment-50 text-stone-700 hover:border-emerald-700/40 hover:bg-white'
+                }`}
+              >
+                {isActive && <Check aria-hidden="true" className="h-3.5 w-3.5 text-gold-300" />}
+                <span>{r[locale]}</span>
+                {surahCount > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                      isActive
+                        ? 'bg-gold-400 text-emerald-950'
+                        : 'bg-emerald-800/15 text-emerald-900'
+                    }`}
+                  >
+                    {surahCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Hero Banner & Full-Mushaf KPI Cards (Scoped to Selected Riwayah) */}
       <div className="rounded-3xl border border-emerald-800/20 bg-gradient-to-br from-emerald-950 via-emerald-900 to-emerald-800 p-6 text-white shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold text-gold-300">
               <Compass aria-hidden="true" className="h-3.5 w-3.5" />
               {locale === 'ar'
-                ? 'رحلتك عبر المصحف كاملاً — 114 سورة'
-                : 'Your Full Quran Journey — All 114 Surahs'}
+                ? `رواية ${activeRiwayahLabel} — 114 سورة`
+                : `${activeRiwayahLabel} — All 114 Surahs`}
             </div>
             <h2 className="mt-2.5 text-xl font-extrabold sm:text-2xl">
               {locale === 'ar'
-                ? 'خريطة إنجازك في سور القرآن الكريم'
-                : 'Full Mushaf Mastery Grid'}
+                ? `خريطة إنجازك في رواية ${activeRiwayahLabel}`
+                : `Full Mushaf Mastery — ${activeRiwayahLabel}`}
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-emerald-100/90 sm:text-sm">
               {locale === 'ar'
-                ? 'شاهد ما أنجزته في كل سورة (التسميع والحفظ، المراجعة، تصحيح التلاوة، التجويد، الروايات، ومسار ختمة الإجازة) واكتشف السور والمسارات القادمة لتفكّر دائماً في المصحف كاملاً.'
-                : 'Track every Surah across Hifz, Revision, Tilawah, Tajweed, Riwayat, and Ijazah Khatmah — automatically updated after each session.'}
+                ? 'نسبة إتقان كل سورة تُحسب من المسارات الخمسة معاً (التسميع والحفظ، المراجعة، تصحيح التلاوة، التجويد، وختمة الإجازة) لكل رواية على حدة — كل مسار يمثّل 20% من إتقان السورة.'
+                : 'Each Surah’s mastery % combines all 5 tracks (Hifz, Revision, Tilawah, Tajweed, Ijazah Khatmah — 20% each) independently for the selected Riwayah.'}
             </p>
           </div>
           <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-center backdrop-blur-xs">
             <p className="text-[11px] font-semibold text-emerald-100">
-              {locale === 'ar' ? 'تغطية سور المصحف' : 'Mushaf Coverage'}
+              {locale === 'ar' ? 'سور بدأت فيها بهذه الرواية' : 'Surahs Started (This Riwayah)'}
             </p>
             <p className="mt-0.5 text-2xl font-extrabold text-gold-300">
               {map.surahsStarted} <span className="text-sm font-bold text-white/75">/ 114</span>
@@ -142,7 +209,9 @@ export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGr
             <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
               <div
                 className="h-full rounded-full bg-emerald-300"
-                style={{ width: `${Math.max(map.surahsHifz > 0 ? 4 : 0, Math.round((map.surahsHifz / 114) * 100))}%` }}
+                style={{
+                  width: `${Math.max(map.surahsHifz > 0 ? 4 : 0, Math.round((map.surahsHifz / 114) * 100))}%`,
+                }}
               />
             </div>
           </div>
@@ -167,7 +236,7 @@ export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGr
 
           <div className="rounded-2xl bg-white/10 p-3.5">
             <p className="text-[11px] font-semibold text-emerald-100">
-              {locale === 'ar' ? 'الروايات المقروءة' : 'Riwayat Recited'}
+              {locale === 'ar' ? 'الروايات التي قرأت بها' : 'Riwayat Explored'}
             </p>
             <p className="mt-1 text-lg font-extrabold text-white">
               {map.uniqueRiwayat.length}{' '}
@@ -192,7 +261,9 @@ export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGr
               <span className="text-xs font-normal text-gold-100/80">/ 114</span>
             </p>
             <p className="mt-1 text-[10px] text-gold-100/90">
-              {locale === 'ar' ? 'سور مقروءة ضمن مسار الإجازة' : 'Surahs on Ijazah track'}
+              {locale === 'ar'
+                ? `ضمن رواية ${activeRiwayahLabel}`
+                : `In ${activeRiwayahLabel}`}
             </p>
           </div>
         </div>
@@ -303,11 +374,11 @@ export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGr
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="h-2.5 w-2.5 rounded-full bg-emerald-700" />
-              {locale === 'ar' ? 'مساران+' : '2+ Tracks'}
+              {locale === 'ar' ? 'إتقان متقدّم' : 'Advanced'}
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="h-2.5 w-2.5 rounded-full bg-gold-500" />
-              {locale === 'ar' ? 'إجازة / روايات متعددة' : 'Ijazah / Multi-Riwayah'}
+              {locale === 'ar' ? 'مسار إجازة / مكتملة' : 'Ijazah / Complete'}
             </span>
           </div>
         </div>
@@ -317,22 +388,14 @@ export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGr
       {filteredSurahs.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-parchment-300 bg-white p-10 text-center text-sm text-stone-500">
           {locale === 'ar'
-            ? 'لا توجد سور مطابقة للفلتر الحالي — جرّب اختيار «الكل (114)».'
-            : 'No Surahs match the current filter — try selecting "All (114)".'}
+            ? `لا توجد سور مطابقة في رواية ${activeRiwayahLabel} — جرّب اختيار «الكل (114)» أو تبديل الرواية أعلاه.`
+            : `No Surahs match in ${activeRiwayahLabel} — try selecting "All (114)" or switching Riwayah above.`}
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
           {filteredSurahs.map((surah) => {
-            const trackCount = [
-              surah.tracks.hifz,
-              surah.tracks.revision,
-              surah.tracks.tilawah,
-              surah.tracks.tajweed,
-              surah.tracks.ijazah,
-            ].filter(Boolean).length;
-
-            const isGoldHighlight = surah.tracks.ijazah || surah.riwayat.length > 1;
-            const isStrong = trackCount >= 2 || surah.coveragePercent >= 80;
+            const isGoldHighlight = surah.tracks.ijazah || surah.masteryPercent === 100;
+            const isStrong = surah.completedTracksCount >= 3 || surah.masteryPercent >= 60;
             const isStarted = surah.sessionsCount > 0;
 
             return (
@@ -342,12 +405,8 @@ export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGr
                 onClick={() => setSelectedSurahNumber(surah.surahNumber)}
                 aria-label={
                   locale === 'ar'
-                    ? `سورة ${surah.nameAr} رقم ${surah.surahNumber} — ${
-                        isStarted ? `${surah.sessionsCount} جلسات` : 'لم تبدأ بعد'
-                      }`
-                    : `Surah ${surah.nameEn} #${surah.surahNumber} — ${
-                        isStarted ? `${surah.sessionsCount} sessions` : 'Not started'
-                      }`
+                    ? `سورة ${surah.nameAr} رقم ${surah.surahNumber} في رواية ${activeRiwayahLabel} — نسبة الإتقان ${surah.masteryPercent}%`
+                    : `Surah ${surah.nameEn} #${surah.surahNumber} in ${activeRiwayahLabel} — ${surah.masteryPercent}% mastery`
                 }
                 className={`group relative flex flex-col justify-between rounded-2xl border p-3 text-start transition hover:-translate-y-0.5 hover:shadow-md ${
                   isGoldHighlight
@@ -386,7 +445,7 @@ export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGr
                     <p className="text-[10px] text-stone-500">{surah.nameAr}</p>
                   )}
 
-                  {/* Track Badges on Started Surahs */}
+                  {/* Track Badges on Started Surahs (for Selected Riwayah) */}
                   {isStarted ? (
                     <div className="mt-2 flex flex-wrap gap-1">
                       {surah.tracks.hifz && (
@@ -423,26 +482,25 @@ export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGr
                   )}
                 </div>
 
-                {/* Riwayah + Coverage Progress Bar */}
-                <div className="mt-2.5 pt-2 border-t border-parchment-200/70">
-                  {isStarted && surah.riwayat.length > 0 && (
-                    <p className="mb-1 truncate text-[9px] font-bold text-emerald-900">
-                      {getRiwayahLabel(surah.riwayat[0], locale)}
-                      {surah.riwayat.length > 1 ? ` +${surah.riwayat.length - 1}` : ''}
-                    </p>
-                  )}
-                  <div className="flex items-center justify-between gap-1.5">
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-parchment-200">
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          isGoldHighlight ? 'bg-gold-500' : 'bg-emerald-700'
-                        }`}
-                        style={{ width: `${surah.coveragePercent}%` }}
-                      />
-                    </div>
-                    <span className="text-[9px] font-bold text-stone-500">
-                      {surah.coveragePercent}%
+                {/* Honest Mastery % Bar (5 tracks x ayah coverage) */}
+                <div className="mt-2.5 border-t border-parchment-200/70 pt-2">
+                  <div className="mb-1 flex items-center justify-between text-[9px] font-bold">
+                    <span className={isStarted ? 'text-emerald-900' : 'text-stone-400'}>
+                      {locale === 'ar'
+                        ? `${surah.completedTracksCount}/5 مسارات`
+                        : `${surah.completedTracksCount}/5 tracks`}
                     </span>
+                    <span className={isStarted ? 'text-emerald-950' : 'text-stone-400'}>
+                      {surah.masteryPercent}%
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-parchment-200">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        isGoldHighlight ? 'bg-gold-500' : 'bg-emerald-700'
+                      }`}
+                      style={{ width: `${surah.masteryPercent}%` }}
+                    />
                   </div>
                 </div>
               </button>
@@ -466,7 +524,7 @@ export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGr
             aria-labelledby="surah-detail-title"
             className="max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-parchment-300 bg-white p-6 shadow-2xl"
           >
-            {/* Modal Header */}
+            {/* Modal Header + Selected Riwayah Reminder Capsule */}
             <div className="flex items-start justify-between gap-3 border-b border-parchment-200 pb-4">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -479,7 +537,18 @@ export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGr
                       : `Surah ${selectedSurah.nameEn}`}
                   </h3>
                 </div>
-                <p className="mt-1 text-xs text-stone-600">
+
+                {/* Selected Riwayah Reminder Capsule */}
+                <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-gold-500/70 bg-gold-50 px-3 py-1 text-xs font-extrabold text-emerald-950 shadow-2xs">
+                  <BookOpen aria-hidden="true" className="h-3.5 w-3.5 text-emerald-800" />
+                  <span>
+                    {locale === 'ar'
+                      ? `الرواية المختارة الآن: ${activeRiwayahLabel}`
+                      : `Selected Riwayah: ${activeRiwayahLabel}`}
+                  </span>
+                </div>
+
+                <p className="mt-2 text-xs text-stone-600">
                   {selectedSurah.ayahCount} {locale === 'ar' ? 'آية' : 'Ayahs'} •{' '}
                   {locale === 'ar'
                     ? `الجزء ${selectedSurah.juzNumbers.join('، ')}`
@@ -487,11 +556,11 @@ export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGr
                   •{' '}
                   {selectedSurah.sessionsCount > 0
                     ? locale === 'ar'
-                      ? `${selectedSurah.sessionsCount} جلسات مكتملة (${selectedSurah.totalMinutes} دقيقة)`
-                      : `${selectedSurah.sessionsCount} completed lessons (${selectedSurah.totalMinutes} min)`
+                      ? `${selectedSurah.sessionsCount} جلسات بهذه الرواية (${selectedSurah.totalMinutes} دقيقة)`
+                      : `${selectedSurah.sessionsCount} lessons in this Riwayah (${selectedSurah.totalMinutes} min)`
                     : locale === 'ar'
-                      ? 'لم تبدأ هذه السورة بعد — فرصة رائعة للبدء!'
-                      : 'Not started yet — a great Surah to begin!'}
+                      ? `لم تبدأ هذه السورة برواية ${activeRiwayahLabel} بعد`
+                      : `Not started in ${activeRiwayahLabel} yet`}
                 </p>
               </div>
               <button
@@ -504,30 +573,53 @@ export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGr
               </button>
             </div>
 
-            {/* Ayah Coverage Progress */}
-            <div className="mt-4 rounded-2xl border border-emerald-800/15 bg-emerald-50/60 p-3.5">
-              <div className="flex items-center justify-between text-xs font-bold text-emerald-950">
-                <span>
-                  {locale === 'ar' ? 'تغطية آيات السورة في جلساتك' : 'Ayah Coverage in Your Lessons'}
-                </span>
-                <span>
-                  {selectedSurah.ayahsCovered} / {selectedSurah.ayahCount} ({selectedSurah.coveragePercent}%)
-                </span>
+            {/* Dual Honest Progress Box: Overall Mastery % (5 tracks) + Ayah Coverage */}
+            <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div className="rounded-2xl border border-emerald-800/20 bg-emerald-50/70 p-3.5">
+                <div className="flex items-center justify-between text-xs font-extrabold text-emerald-950">
+                  <span>{locale === 'ar' ? 'نسبة إتقان السورة' : 'Surah Mastery'}</span>
+                  <span className="text-emerald-800">{selectedSurah.masteryPercent}%</span>
+                </div>
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white">
+                  <div
+                    className="h-full rounded-full bg-emerald-800 transition-all"
+                    style={{ width: `${selectedSurah.masteryPercent}%` }}
+                  />
+                </div>
+                <p className="mt-1.5 text-[10px] text-stone-600">
+                  {locale === 'ar'
+                    ? `${selectedSurah.completedTracksCount} من 5 مسارات مكتملة (كل مسار = 20%)`
+                    : `${selectedSurah.completedTracksCount} of 5 mastery tracks (20% each)`}
+                </p>
               </div>
-              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white">
-                <div
-                  className="h-full rounded-full bg-emerald-700 transition-all"
-                  style={{ width: `${selectedSurah.coveragePercent}%` }}
-                />
+
+              <div className="rounded-2xl border border-parchment-300 bg-parchment-50/80 p-3.5">
+                <div className="flex items-center justify-between text-xs font-extrabold text-emerald-950">
+                  <span>{locale === 'ar' ? 'تغطية الآيات المقروءة' : 'Ayahs Covered'}</span>
+                  <span>
+                    {selectedSurah.ayahsCovered} / {selectedSurah.ayahCount}
+                  </span>
+                </div>
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white">
+                  <div
+                    className="h-full rounded-full bg-gold-500 transition-all"
+                    style={{ width: `${selectedSurah.coveragePercent}%` }}
+                  />
+                </div>
+                <p className="mt-1.5 text-[10px] text-stone-600">
+                  {locale === 'ar'
+                    ? `آيات السورة المقروءة برواية ${activeRiwayahLabel}`
+                    : `Verses read in ${activeRiwayahLabel}`}
+                </p>
               </div>
             </div>
 
-            {/* 5 Mastery Tracks Checklist */}
+            {/* 5 Mastery Tracks Checklist (Scoped to Selected Riwayah) */}
             <div className="mt-4">
               <h4 className="text-xs font-extrabold text-emerald-950">
                 {locale === 'ar'
-                  ? 'مسارات الإتقان في هذه السورة (ما أنجزته وما يمكنك إضافته):'
-                  : 'Mastery Tracks for This Surah:'}
+                  ? `مسارات الإتقان الخمسة في رواية ${activeRiwayahLabel}:`
+                  : `5 Mastery Tracks in ${activeRiwayahLabel}:`}
               </h4>
               <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {(
@@ -556,8 +648,8 @@ export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGr
                       done: selectedSurah.tracks.ijazah,
                       ar: 'قُرئت ضمن ختمة الإجازة',
                       en: 'Recited on Ijazah Khatmah',
-                      noteAr: 'تُمنح الإجازة السندية عند إتمام الختمة الكاملة مع معلم مجاز',
-                      noteEn: 'Ijazah is granted upon completing a full Khatmah with a certified teacher',
+                      noteAr: 'تُمنح الإجازة السندية عند إتمام الختمة الكاملة بهذه الرواية مع معلم مجاز',
+                      noteEn: 'Ijazah is granted upon completing a full Khatmah in this Riwayah',
                     },
                   ] as Array<{
                     done: boolean;
@@ -588,7 +680,7 @@ export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGr
                         className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                           item.done
                             ? 'bg-emerald-800 text-white'
-                            : 'bg-white text-stone-500 border border-parchment-300'
+                            : 'border border-parchment-300 bg-white text-stone-500'
                         }`}
                       >
                         {item.done
@@ -610,40 +702,46 @@ export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGr
               </div>
             </div>
 
-            {/* Riwayat Grid for this Surah */}
+            {/* In-Modal Interactive Riwayah Switcher */}
             <div className="mt-4">
               <h4 className="text-xs font-extrabold text-emerald-950">
                 {locale === 'ar'
-                  ? `الروايات العشر في سورة ${selectedSurah.nameAr} (${selectedSurah.riwayat.length} / ${RIWAYAT_LIST.length}):`
-                  : `Riwayat for Surah ${selectedSurah.nameEn} (${selectedSurah.riwayat.length} / ${RIWAYAT_LIST.length}):`}
+                  ? `بدّل الرواية لعرض مسارات سورة ${selectedSurah.nameAr} فيها (${selectedSurah.riwayat.length} / ${RIWAYAT_LIST.length} مقروءة):`
+                  : `Switch Riwayah for Surah ${selectedSurah.nameEn} (${selectedSurah.riwayat.length} / ${RIWAYAT_LIST.length} recited):`}
               </h4>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {RIWAYAT_LIST.map((r) => {
-                  const completed = selectedSurah.riwayat.includes(r.code);
+                  const isCurrent = selectedRiwayah === r.code;
+                  const hasProgressInSurah = selectedSurah.riwayat.includes(r.code);
                   return (
-                    <span
+                    <button
                       key={r.code}
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold ${
-                        completed
-                          ? 'border-emerald-800 bg-emerald-800 text-white'
-                          : 'border-parchment-300 bg-parchment-50 text-stone-500'
+                      type="button"
+                      aria-pressed={isCurrent}
+                      onClick={() => setSelectedRiwayah(r.code)}
+                      className={`inline-flex min-h-[34px] items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+                        isCurrent
+                          ? 'border-emerald-800 bg-emerald-800 text-white ring-2 ring-gold-400/70'
+                          : hasProgressInSurah
+                            ? 'border-emerald-700/40 bg-emerald-50 text-emerald-950 hover:bg-emerald-100'
+                            : 'border-parchment-300 bg-parchment-50 text-stone-600 hover:bg-white'
                       }`}
                     >
-                      {completed && <Check aria-hidden="true" className="h-3 w-3" />}
+                      {hasProgressInSurah && <Check aria-hidden="true" className="h-3 w-3" />}
                       {r[locale]}
-                    </span>
+                    </button>
                   );
                 })}
               </div>
             </div>
 
-            {/* Tajweed Focus Recorded on This Surah */}
+            {/* Tajweed Focus Recorded on This Surah (for Selected Riwayah) */}
             {selectedSurah.tajweedRulesPracticed.length > 0 && (
               <div className="mt-4">
                 <h4 className="text-xs font-extrabold text-emerald-950">
                   {locale === 'ar'
-                    ? 'أحكام التجويد المرصودة في هذه السورة:'
-                    : 'Tajweed Rules Practiced in This Surah:'}
+                    ? `أحكام التجويد المرصودة في هذه السورة (${activeRiwayahLabel}):`
+                    : `Tajweed Rules Practiced (${activeRiwayahLabel}):`}
                 </h4>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {selectedSurah.tajweedRulesPracticed.map((entry) => {
@@ -662,11 +760,13 @@ export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGr
               </div>
             )}
 
-            {/* Recent Sessions on This Surah */}
+            {/* Recent Sessions on This Surah (for Selected Riwayah) */}
             {selectedSurah.recentSessions.length > 0 && (
               <div className="mt-4">
                 <h4 className="text-xs font-extrabold text-emerald-950">
-                  {locale === 'ar' ? 'آخر جلساتك في هذه السورة:' : 'Your Recent Lessons on This Surah:'}
+                  {locale === 'ar'
+                    ? `آخر جلساتك في هذه السورة (${activeRiwayahLabel}):`
+                    : `Recent Lessons (${activeRiwayahLabel}):`}
                 </h4>
                 <div className="mt-2 space-y-2">
                   {selectedSurah.recentSessions.map((rs) => (
@@ -716,8 +816,8 @@ export function MushafMasteryGrid({ sessions, locale, loading }: MushafMasteryGr
               >
                 <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
                 {locale === 'ar'
-                  ? `احجز جلسة لسورة ${selectedSurah.nameAr}`
-                  : `Book Lesson for ${selectedSurah.nameEn}`}
+                  ? `احجز جلسة لسورة ${selectedSurah.nameAr} (${activeRiwayahLabel})`
+                  : `Book ${selectedSurah.nameEn} (${activeRiwayahLabel})`}
               </Link>
             </div>
           </div>
