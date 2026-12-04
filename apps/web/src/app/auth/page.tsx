@@ -50,6 +50,14 @@ function AppleLogoSvg() {
   );
 }
 
+function HuaweiLogoSvg() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0 fill-current">
+      <path d="M12 2.5c-.9 0-1.8 2.6-1.5 5.3.2 1.8.8 3.3 1.5 4.4.7-1.1 1.3-2.6 1.5-4.4.3-2.7-.6-5.3-1.5-5.3zm-5.4 2c-.8.4-.7 3.1.4 5.4.8 1.6 1.9 2.8 3 3.5-.3-1.2-.8-2.8-1.6-4.5-1.1-2.3-1-4.8-1.8-4.4zm10.8 0c-.8-.4-.7 2.1-1.8 4.4-.8 1.7-1.3 3.3-1.6 4.5 1.1-.7 2.2-1.9 3-3.5 1.1-2.3 1.2-5 .4-5.4zM3.2 9.4c-.5.7.9 3 3 4.4 1.4 1 3 1.5 4.2 1.6-.9-.9-2.1-2-3.4-3-2-1.5-3.3-3.7-3.8-3zm17.6 0c-.5-.7-1.8 1.5-3.8 3-1.3 1-2.5 2.1-3.4 3 1.2-.1 2.8-.6 4.2-1.6 2.1-1.4 3.5-3.7 3-4.4zM2.6 15.8c0 .8 2.4 1.9 4.9 2 1.7.1 3.2-.2 4.2-.8-1.3-.2-2.9-.5-4.6-.7-2.5-.4-4.5-1.3-4.5-.5zm18.8 0c0-.8-2 .1-4.5.5-1.7.2-3.3.5-4.6.7 1 .6 2.5.9 4.2.8 2.5-.1 4.9-1.2 4.9-2z" />
+    </svg>
+  );
+}
+
 function AuthFormInner() {
   const params = useSearchParams();
   const initialMode = params.get('mode') === 'register' ? 'register' : 'login';
@@ -66,9 +74,9 @@ function AuthFormInner() {
   const [gender, setGender] = useState<Gender | ''>('');
   const [country, setCountry] = useState('');
   const [hasIjazah, setHasIjazah] = useState(false);
-  const [ijazahDetails, setIjazahDetails] = useState('');
   const [ijazahCertName, setIjazahCertName] = useState<string | null>(null);
   const [ijazahCertData, setIjazahCertData] = useState<string | null>(null);
+  const [ijazahRiwayat, setIjazahRiwayat] = useState<RiwayahCode[]>([]);
   const [riwayat, setRiwayat] = useState<RiwayahCode[]>(['HAFS']);
   const [specialties, setSpecialties] = useState<SpecialtyCode[]>([
     'TILAWAH_CORRECTION',
@@ -81,10 +89,21 @@ function AuthFormInner() {
   const [infoNotice, setInfoNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Forgot Password / Reset Password state
+  const [forgotMode, setForgotMode] = useState(false);
+  const [resetToken, setResetToken] = useState<string | null>(params.get('reset_token'));
+  const [newPassword, setNewPassword] = useState('');
+  const [devResetToken, setDevResetToken] = useState<string | null>(null);
+
   // OAuth providers & first-time onboarding state
-  const [providers, setProviders] = useState<{ google: boolean; apple: boolean }>({
+  const [providers, setProviders] = useState<{
+    google: boolean;
+    apple: boolean;
+    huawei: boolean;
+  }>({
     google: true,
     apple: false,
+    huawei: false,
   });
   const [onboardingUser, setOnboardingUser] = useState<UserDTO | null>(null);
   const [oauthBusy, setOauthBusy] = useState(false);
@@ -206,6 +225,85 @@ function AuthFormInner() {
     window.location.href = `${API_URL}/api/auth/apple?webOrigin=${webOrigin}`;
   };
 
+  const handleHuaweiSignIn = () => {
+    setError(null);
+    if (!providers.huawei) {
+      setInfoNotice(
+        locale === 'ar'
+          ? 'الدخول بحساب Huawei (Account Kit OAuth 2.0) مربوط وجاهز — أضف HUAWEI_CLIENT_ID و HUAWEI_CLIENT_SECRET من AppGallery Connect لتفعيله.'
+          : 'Huawei ID OAuth 2.0 is wired and ready — add HUAWEI_CLIENT_ID and HUAWEI_CLIENT_SECRET from AppGallery Connect to activate.',
+      );
+      return;
+    }
+    const webOrigin = encodeURIComponent(window.location.origin);
+    window.location.href = `${API_URL}/api/auth/huawei?webOrigin=${webOrigin}`;
+  };
+
+  const handleToggleHasIjazah = (checked: boolean) => {
+    setHasIjazah(checked);
+    if (!checked) {
+      setIjazahCertName(null);
+      setIjazahCertData(null);
+      setIjazahRiwayat([]);
+      setSpecialties((prev) => {
+        const filtered = prev.filter((s) => s !== 'IJAZAH');
+        return filtered.length > 0 ? filtered : ['TILAWAH_CORRECTION'];
+      });
+    } else if (ijazahRiwayat.length === 0) {
+      setIjazahRiwayat(['HAFS']);
+    }
+  };
+
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setInfoNotice(null);
+    setDevResetToken(null);
+    setBusy(true);
+    try {
+      const res = await api.forgotPassword(email);
+      setInfoNotice(
+        res.message ||
+          (locale === 'ar'
+            ? 'تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك.'
+            : 'Password reset link sent to your email.'),
+      );
+      if (res.devResetToken) {
+        setDevResetToken(res.devResetToken);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to request password reset');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetToken) return;
+    setError(null);
+    setInfoNotice(null);
+    setBusy(true);
+    try {
+      const res = await api.resetPassword(resetToken, newPassword);
+      setResetToken(null);
+      setForgotMode(false);
+      setNewPassword('');
+      setDevResetToken(null);
+      window.history.replaceState({}, '', '/auth');
+      setInfoNotice(
+        res.message ||
+          (locale === 'ar'
+            ? 'تم تحديث كلمة المرور بنجاح — سجّل دخولك الآن.'
+            : 'Password updated — you can sign in now.'),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to reset password');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleCompleteOnboarding = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -225,6 +323,15 @@ function AuthFormInner() {
         locale === 'ar'
           ? 'يجب إرفاق شهادة الإجازة عند اختيار «معلم مجاز».'
           : 'Please attach your Ijazah certificate when selecting Ijazah Certified.',
+      );
+      return;
+    }
+
+    if (role === 'TEACHER' && hasIjazah && ijazahRiwayat.length === 0) {
+      setError(
+        locale === 'ar'
+          ? 'يجب تحديد رواية واحدة على الأقل مجاز فيها.'
+          : 'Please pick at least one Riwayah you hold an Ijazah in.',
       );
       return;
     }
@@ -249,6 +356,9 @@ function AuthFormInner() {
 
     setBusy(true);
     try {
+      const mergedRiwayat = Array.from(
+        new Set([...(hasIjazah ? ijazahRiwayat : []), ...riwayat]),
+      );
       const res = await api.completeOAuthOnboarding({
         role: role === 'TEACHER' ? 'TEACHER' : 'STUDENT',
         gender,
@@ -257,11 +367,11 @@ function AuthFormInner() {
           ? {
               country,
               hasIjazah,
-              ijazahDetails: ijazahDetails || undefined,
               ijazahCertName: hasIjazah ? ijazahCertName || undefined : undefined,
               ijazahCertData: hasIjazah ? ijazahCertData || undefined : undefined,
-              riwayat,
-              specialties,
+              ijazahRiwayat: hasIjazah ? ijazahRiwayat : [],
+              riwayat: mergedRiwayat.length ? mergedRiwayat : ['HAFS'],
+              specialties: specialties.filter((s) => hasIjazah || s !== 'IJAZAH'),
             }
           : {}),
       });
@@ -298,6 +408,15 @@ function AuthFormInner() {
       return;
     }
 
+    if (mode === 'register' && role === 'TEACHER' && hasIjazah && ijazahRiwayat.length === 0) {
+      setError(
+        locale === 'ar'
+          ? 'يجب تحديد رواية واحدة على الأقل مجاز فيها.'
+          : 'Please pick at least one Riwayah you hold an Ijazah in.',
+      );
+      return;
+    }
+
     if (mode === 'register' && role === 'TEACHER' && teacherAcceptedLanguages.length === 0) {
       setError(
         locale === 'ar'
@@ -323,6 +442,9 @@ function AuthFormInner() {
         setAuth(res.token, res.user);
         routeAfterLogin(res.user);
       } else {
+        const mergedRiwayat = Array.from(
+          new Set([...(hasIjazah ? ijazahRiwayat : []), ...riwayat]),
+        );
         const res = await api.register({
           name,
           email,
@@ -335,11 +457,11 @@ function AuthFormInner() {
             ? {
                 country,
                 hasIjazah,
-                ijazahDetails: ijazahDetails || undefined,
                 ijazahCertName: hasIjazah ? ijazahCertName || undefined : undefined,
                 ijazahCertData: hasIjazah ? ijazahCertData || undefined : undefined,
-                riwayat,
-                specialties,
+                ijazahRiwayat: hasIjazah ? ijazahRiwayat : [],
+                riwayat: mergedRiwayat.length ? mergedRiwayat : ['HAFS'],
+                specialties: specialties.filter((s) => hasIjazah || s !== 'IJAZAH'),
               }
             : {}),
         });
@@ -530,13 +652,7 @@ function AuthFormInner() {
                     <input
                       type="checkbox"
                       checked={hasIjazah}
-                      onChange={(e) => {
-                        setHasIjazah(e.target.checked);
-                        if (!e.target.checked) {
-                          setIjazahCertName(null);
-                          setIjazahCertData(null);
-                        }
-                      }}
+                      onChange={(e) => handleToggleHasIjazah(e.target.checked)}
                       className="h-4 w-4 accent-emerald-800"
                     />
                     {t(locale, 'ijazahCertified')}
@@ -544,17 +660,35 @@ function AuthFormInner() {
                 </div>
 
                 {hasIjazah && (
-                  <div className="space-y-2 rounded-xl border border-emerald-800/20 bg-white p-3">
-                    <input
-                      value={ijazahDetails}
-                      onChange={(e) => setIjazahDetails(e.target.value)}
-                      placeholder={
-                        locale === 'ar'
-                          ? 'تفاصيل الإجازة (مثال: إجازة بحفص عن عاصم)'
-                          : 'Ijazah details (e.g., Connected Ijazah in Hafs)'
-                      }
-                      className="min-h-[42px] w-full rounded-xl border border-parchment-300 bg-parchment-50 px-3 py-2 text-xs"
-                    />
+                  <div className="space-y-2.5 rounded-xl border border-emerald-800/20 bg-white p-3">
+                    <div>
+                      <p className="mb-1.5 text-xs font-bold text-emerald-950">
+                        {locale === 'ar'
+                          ? 'الروايات المُجاز فيها * (مطلوب)'
+                          : 'Ijazah-Certified Riwayat * (Required)'}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {RIWAYAT_LIST.map((r) => {
+                          const active = ijazahRiwayat.includes(r.code);
+                          return (
+                            <button
+                              key={r.code}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => toggleItem(ijazahRiwayat, r.code, setIjazahRiwayat, true)}
+                              className={`min-h-[34px] rounded-full px-2.5 py-1 text-xs font-bold transition ${
+                                active
+                                  ? 'bg-emerald-800 text-white'
+                                  : 'border border-parchment-300 bg-parchment-50 text-stone-700 hover:bg-emerald-50'
+                              }`}
+                            >
+                              {active ? '✓ ' : ''}
+                              {r[locale]}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                     <div>
                       <p className="mb-1 text-xs font-bold text-emerald-950">
                         {locale === 'ar'
@@ -601,15 +735,19 @@ function AuthFormInner() {
 
                 <div>
                   <p className="mb-1 text-xs font-bold text-stone-700">
-                    {t(locale, 'filterRiwayah')} ({RIWAYAT_LIST.length})
+                    {hasIjazah
+                      ? locale === 'ar'
+                        ? 'روايات غير مُجاز فيها (تدرّسها أيضاً — اختياري)'
+                        : 'Non-Certified Riwayat You Also Teach (Optional)'
+                      : `${t(locale, 'filterRiwayah')} (${RIWAYAT_LIST.length})`}
                   </p>
                   <div className="flex flex-wrap gap-1.5">
-                    {RIWAYAT_LIST.map((r) => (
+                    {RIWAYAT_LIST.filter((r) => !hasIjazah || !ijazahRiwayat.includes(r.code)).map((r) => (
                       <button
                         key={r.code}
                         type="button"
                         aria-pressed={riwayat.includes(r.code)}
-                        onClick={() => toggleItem(riwayat, r.code, setRiwayat)}
+                        onClick={() => toggleItem(riwayat, r.code, setRiwayat, hasIjazah)}
                         className={`min-h-[36px] rounded-full px-3 py-1 text-xs font-semibold transition ${
                           riwayat.includes(r.code)
                             ? 'bg-emerald-800 text-white'
@@ -640,6 +778,135 @@ function AuthFormInner() {
                 : locale === 'ar'
                   ? 'حفظ والمتابعة'
                   : 'Save & Continue'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // Password Reset Screen (?reset_token=...)
+  if (resetToken) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-12 sm:px-6">
+        <div className="rounded-3xl border border-parchment-300 bg-white p-6 shadow-md sm:p-8">
+          <h1 className="text-xl font-extrabold text-emerald-950">
+            {locale === 'ar' ? 'تعيين كلمة مرور جديدة' : 'Set a New Password'}
+          </h1>
+          <p className="mt-1 text-xs text-stone-600">
+            {locale === 'ar'
+              ? 'أدخل كلمة المرور الجديدة (6 أحرف على الأقل).'
+              : 'Enter your new password (minimum 6 characters).'}
+          </p>
+          <form onSubmit={handleResetSubmit} className="mt-5 space-y-4">
+            <div>
+              <label htmlFor="reset-new-password" className="mb-1 block text-xs font-bold text-stone-700">
+                {locale === 'ar' ? 'كلمة المرور الجديدة' : 'New Password'}
+              </label>
+              <input
+                id="reset-new-password"
+                type="password"
+                required
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="••••••••"
+                className="min-h-[44px] w-full rounded-xl border border-parchment-300 px-3.5 py-2.5 text-sm focus:border-emerald-700"
+              />
+            </div>
+            {error && (
+              <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-xs font-bold text-red-800">
+                {error}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={busy}
+              className="min-h-[46px] w-full rounded-xl bg-emerald-800 py-2.5 text-sm font-bold text-white hover:bg-emerald-900 disabled:opacity-50"
+            >
+              {busy ? '...' : locale === 'ar' ? 'حفظ كلمة المرور الجديدة' : 'Save New Password'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setResetToken(null);
+                window.history.replaceState({}, '', '/auth');
+              }}
+              className="w-full text-center text-xs font-bold text-stone-600 hover:underline"
+            >
+              {locale === 'ar' ? 'العودة لتسجيل الدخول' : 'Back to Sign In'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // Forgot Password Screen
+  if (forgotMode) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-12 sm:px-6">
+        <div className="rounded-3xl border border-parchment-300 bg-white p-6 shadow-md sm:p-8">
+          <h1 className="text-xl font-extrabold text-emerald-950">
+            {locale === 'ar' ? 'استعادة كلمة المرور' : 'Reset Your Password'}
+          </h1>
+          <p className="mt-1 text-xs text-stone-600">
+            {locale === 'ar'
+              ? 'أدخل بريدك الإلكتروني المسجّل وسنرسل لك رابطاً آمناً لإعادة تعيين كلمة المرور.'
+              : 'Enter your registered email and we will send you a secure reset link.'}
+          </p>
+          <form onSubmit={handleForgotSubmit} className="mt-5 space-y-4">
+            <div>
+              <label htmlFor="forgot-email" className="mb-1 block text-xs font-bold text-stone-700">
+                {locale === 'ar' ? 'البريد الإلكتروني' : 'Email'}
+              </label>
+              <input
+                id="forgot-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@example.com"
+                className="min-h-[44px] w-full rounded-xl border border-parchment-300 px-3.5 py-2.5 text-sm focus:border-emerald-700"
+              />
+            </div>
+            {infoNotice && (
+              <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-xs font-bold text-emerald-950">
+                <p>{infoNotice}</p>
+                {devResetToken && (
+                  <button
+                    type="button"
+                    onClick={() => setResetToken(devResetToken)}
+                    className="mt-2 inline-flex rounded-lg bg-emerald-800 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-900"
+                  >
+                    {locale === 'ar'
+                      ? 'فتح رابط إعادة التعيين الآن (وضع التجربة)'
+                      : 'Open Reset Link Now (Dev Mode)'}
+                  </button>
+                )}
+              </div>
+            )}
+            {error && (
+              <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-xs font-bold text-red-800">
+                {error}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={busy}
+              className="min-h-[46px] w-full rounded-xl bg-emerald-800 py-2.5 text-sm font-bold text-white hover:bg-emerald-900 disabled:opacity-50"
+            >
+              {busy ? '...' : locale === 'ar' ? 'إرسال رابط الاستعادة' : 'Send Reset Link'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setForgotMode(false);
+                setError(null);
+              }}
+              className="w-full text-center text-xs font-bold text-stone-600 hover:underline"
+            >
+              {locale === 'ar' ? 'العودة لتسجيل الدخول' : 'Back to Sign In'}
             </button>
           </form>
         </div>
@@ -696,13 +963,38 @@ function AuthFormInner() {
             </button>
           )}
 
+          {/* Huawei ID Sign-In (AppGallery / Huawei Account Kit OAuth 2.0) */}
+          <button
+            type="button"
+            disabled={busy || oauthBusy}
+            onClick={handleHuaweiSignIn}
+            aria-label={locale === 'ar' ? 'المتابعة بحساب Huawei' : 'Continue with Huawei ID'}
+            className="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-xl bg-[#CE0E2D] px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#B10B26] disabled:opacity-50"
+          >
+            <HuaweiLogoSvg />
+            <span>
+              {locale === 'ar' ? 'المتابعة بحساب Huawei' : 'Continue with Huawei ID'}
+            </span>
+          </button>
+
           {infoNotice && (
-            <p
+            <div
               role="status"
               className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-bold text-amber-950"
             >
-              {infoNotice}
-            </p>
+              <p>{infoNotice}</p>
+              {devResetToken && (
+                <button
+                  type="button"
+                  onClick={() => setResetToken(devResetToken)}
+                  className="mt-2 inline-flex rounded-lg bg-emerald-800 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-900"
+                >
+                  {locale === 'ar'
+                    ? 'فتح رابط إعادة التعيين الآن (وضع التجربة)'
+                    : 'Open Reset Link Now (Dev Mode)'}
+                </button>
+              )}
+            </div>
           )}
         </div>
 
@@ -860,9 +1152,24 @@ function AuthFormInner() {
           </div>
 
           <div>
-            <label htmlFor="auth-password" className="mb-1 block text-xs font-bold text-stone-700">
-              {locale === 'ar' ? 'كلمة المرور' : 'Password'}
-            </label>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label htmlFor="auth-password" className="block text-xs font-bold text-stone-700">
+                {locale === 'ar' ? 'كلمة المرور' : 'Password'}
+              </label>
+              {mode === 'login' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForgotMode(true);
+                    setError(null);
+                    setInfoNotice(null);
+                  }}
+                  className="text-xs font-bold text-emerald-800 hover:underline"
+                >
+                  {locale === 'ar' ? 'نسيت كلمة المرور؟' : 'Forgot password?'}
+                </button>
+              )}
+            </div>
             <input
               id="auth-password"
               name="password"
@@ -946,13 +1253,7 @@ function AuthFormInner() {
                   <input
                     type="checkbox"
                     checked={hasIjazah}
-                    onChange={(e) => {
-                      setHasIjazah(e.target.checked);
-                      if (!e.target.checked) {
-                        setIjazahCertName(null);
-                        setIjazahCertData(null);
-                      }
-                    }}
+                    onChange={(e) => handleToggleHasIjazah(e.target.checked)}
                     className="h-4 w-4 accent-emerald-800"
                   />
                   {t(locale, 'ijazahCertified')}
@@ -960,17 +1261,35 @@ function AuthFormInner() {
               </div>
 
               {hasIjazah && (
-                <div className="space-y-2.5 rounded-xl border border-emerald-800/20 bg-white p-3.5">
-                  <input
-                    value={ijazahDetails}
-                    onChange={(e) => setIjazahDetails(e.target.value)}
-                    placeholder={
-                      locale === 'ar'
-                        ? 'تفاصيل الإجازة (مثال: إجازة بحفص عن عاصم)'
-                        : 'Ijazah details (e.g., Connected Ijazah in Hafs)'
-                    }
-                    className="min-h-[42px] w-full rounded-xl border border-parchment-300 bg-parchment-50 px-3 py-2 text-sm focus:border-emerald-700 focus:bg-white"
-                  />
+                <div className="space-y-3 rounded-xl border border-emerald-800/20 bg-white p-3.5">
+                  <div>
+                    <p className="mb-1.5 text-xs font-bold text-emerald-950">
+                      {locale === 'ar'
+                        ? 'الروايات المُجاز فيها * (اختر الروايات التي تحمل فيها إجازة بسند)'
+                        : 'Ijazah-Certified Riwayat * (Select Riwayat you hold an Ijazah in)'}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {RIWAYAT_LIST.map((r) => {
+                        const active = ijazahRiwayat.includes(r.code);
+                        return (
+                          <button
+                            key={r.code}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => toggleItem(ijazahRiwayat, r.code, setIjazahRiwayat, true)}
+                            className={`min-h-[36px] rounded-full px-3 py-1 text-xs font-bold transition ${
+                              active
+                                ? 'bg-emerald-800 text-white shadow-xs'
+                                : 'border border-parchment-300 bg-parchment-50 text-stone-700 hover:bg-emerald-50'
+                            }`}
+                          >
+                            {active ? '✓ ' : ''}
+                            {r[locale]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                   <div>
                     <p className="mb-1 text-xs font-bold text-emerald-950">
                       {locale === 'ar'
@@ -1018,15 +1337,19 @@ function AuthFormInner() {
 
               <div>
                 <p className="mb-1.5 text-xs font-bold text-stone-700">
-                  {t(locale, 'filterRiwayah')} ({RIWAYAT_LIST.length})
+                  {hasIjazah
+                    ? locale === 'ar'
+                      ? 'روايات غير مُجاز فيها (تدرّسها أيضاً — اختياري)'
+                      : 'Non-Certified Riwayat You Also Teach (Optional)'
+                    : `${t(locale, 'filterRiwayah')} (${RIWAYAT_LIST.length})`}
                 </p>
                 <div className="flex flex-wrap gap-1.5">
-                  {RIWAYAT_LIST.map((r) => (
+                  {RIWAYAT_LIST.filter((r) => !hasIjazah || !ijazahRiwayat.includes(r.code)).map((r) => (
                     <button
                       key={r.code}
                       type="button"
                       aria-pressed={riwayat.includes(r.code)}
-                      onClick={() => toggleItem(riwayat, r.code, setRiwayat)}
+                      onClick={() => toggleItem(riwayat, r.code, setRiwayat, hasIjazah)}
                       className={`min-h-[36px] rounded-full px-3 py-1 text-xs font-semibold transition ${
                         riwayat.includes(r.code)
                           ? 'bg-emerald-800 text-white'
@@ -1040,19 +1363,24 @@ function AuthFormInner() {
               </div>
 
               <div>
-                <p className="mb-1 text-xs font-medium text-stone-600">
+                <p className="mb-1 text-xs font-bold text-stone-700">
                   {t(locale, 'filterSpecialty')}
+                  {!hasIjazah && (
+                    <span className="ms-1.5 text-[10px] font-medium text-stone-500">
+                      ({locale === 'ar' ? 'خيار شهادة الإجازة متاح فقط للمعلم المجاز' : 'Ijazah specialty requires certification'})
+                    </span>
+                  )}
                 </p>
                 <div className="flex flex-wrap gap-1.5">
-                  {SPECIALTIES_LIST.map((s) => (
+                  {SPECIALTIES_LIST.filter((s) => hasIjazah || s.code !== 'IJAZAH').map((s) => (
                     <button
                       key={s.code}
                       type="button"
                       onClick={() => toggleItem(specialties, s.code, setSpecialties)}
-                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                      className={`min-h-[36px] rounded-full px-3 py-1 text-xs font-semibold ${
                         specialties.includes(s.code)
                           ? 'bg-emerald-800 text-white'
-                          : 'border border-parchment-300 bg-white text-stone-600'
+                          : 'border border-parchment-300 bg-white text-stone-700'
                       }`}
                     >
                       {s[locale]}

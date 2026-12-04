@@ -82,6 +82,7 @@ export const registerSchema = z
     ijazahDetails: z.string().max(300).optional(),
     ijazahCertName: z.string().max(200).optional(),
     ijazahCertData: z.string().max(8_000_000).optional(),
+    ijazahRiwayat: z.array(riwayahEnum).optional(),
     riwayat: z.array(riwayahEnum).optional(),
     specialties: z.array(specialtyEnum).optional(),
     bioAr: z.string().max(600).optional(),
@@ -109,6 +110,28 @@ export const registerSchema = z
         message: 'يجب إرفاق شهادة الإجازة عند اختيار «معلم مجاز»',
       });
     }
+    if (
+      data.role === 'TEACHER' &&
+      data.hasIjazah &&
+      (!data.ijazahRiwayat || data.ijazahRiwayat.length === 0)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['ijazahRiwayat'],
+        message: 'يجب تحديد رواية واحدة على الأقل مجاز فيها',
+      });
+    }
+    if (
+      data.role === 'TEACHER' &&
+      !data.hasIjazah &&
+      data.specialties?.includes('IJAZAH')
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['specialties'],
+        message: 'خدمة «شهادة الإجازة» متاحة فقط للمعلم المجاز',
+      });
+    }
   });
 
 export const updateUserLanguagesSchema = z.object({
@@ -125,6 +148,7 @@ export const completeOAuthOnboardingSchema = z
     ijazahDetails: z.string().max(300).optional(),
     ijazahCertName: z.string().max(200).optional(),
     ijazahCertData: z.string().max(8_000_000).optional(),
+    ijazahRiwayat: z.array(riwayahEnum).optional(),
     riwayat: z.array(riwayahEnum).optional(),
     specialties: z.array(specialtyEnum).optional(),
   })
@@ -150,11 +174,49 @@ export const completeOAuthOnboardingSchema = z
         message: 'يجب إرفاق شهادة الإجازة عند اختيار «معلم مجاز»',
       });
     }
+    if (
+      data.role === 'TEACHER' &&
+      data.hasIjazah &&
+      (!data.ijazahRiwayat || data.ijazahRiwayat.length === 0)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['ijazahRiwayat'],
+        message: 'يجب تحديد رواية واحدة على الأقل مجاز فيها',
+      });
+    }
+    if (
+      data.role === 'TEACHER' &&
+      !data.hasIjazah &&
+      data.specialties?.includes('IJAZAH')
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['specialties'],
+        message: 'خدمة «شهادة الإجازة» متاحة فقط للمعلم المجاز',
+      });
+    }
   });
 
 export const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().email(),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(10),
+  password: z.string().min(6).max(100),
+});
+
+export const createCheckoutSchema = z.object({
+  planCode: z.string().min(1),
+  gateway: z.enum(['MOYASAR', 'STRIPE', 'SANDBOX']).default('MOYASAR'),
+  currency: z.enum(['SAR', 'USD']).optional(),
+  returnUrl: z.string().url().optional(),
 });
 
 export const updateTeacherProfileSchema = z.object({
@@ -166,6 +228,9 @@ export const updateTeacherProfileSchema = z.object({
   yearsExperience: z.number().int().min(0).max(60).optional(),
   hasIjazah: z.boolean().optional(),
   ijazahDetails: z.string().max(300).nullable().optional(),
+  ijazahCertName: z.string().max(200).nullable().optional(),
+  ijazahCertData: z.string().max(8_000_000).nullable().optional(),
+  ijazahRiwayat: z.array(riwayahEnum).optional(),
   riwayat: z.array(riwayahEnum).min(1).optional(),
   specialties: z.array(specialtyEnum).min(1).optional(),
   spokenLanguages: z.array(languageEnum).min(1).optional(),

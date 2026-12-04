@@ -78,6 +78,7 @@ export function serializeTeacherProfile(
     hasIjazah: boolean;
     ijazahDetails: string | null;
     ijazahCertName?: string | null;
+    ijazahRiwayatJson?: string;
     riwayatJson: string;
     specialtiesJson: string;
     spokenLanguagesJson: string;
@@ -87,6 +88,7 @@ export function serializeTeacherProfile(
     ratingAvg: number;
     reviewCount: number;
     totalSessions: number;
+    ratePerMinuteHalala?: number;
     bookingNoticeValue: number;
     bookingNoticeUnit: string;
     availabilitySlots?: Array<{
@@ -100,6 +102,17 @@ export function serializeTeacherProfile(
   isInActiveSession = false,
 ): TeacherProfileDTO {
   const spokenLanguages = parseJsonArray<LanguageCode>(profile.spokenLanguagesJson, []);
+  const riwayat = parseJsonArray<RiwayahCode>(profile.riwayatJson, ['HAFS']);
+  const rawIjazahRiwayat = parseJsonArray<RiwayahCode>(profile.ijazahRiwayatJson, []);
+  const ijazahRiwayat = profile.hasIjazah
+    ? rawIjazahRiwayat.length > 0
+      ? rawIjazahRiwayat
+      : riwayat.slice(0, 1)
+    : [];
+  const rawSpecialties = parseJsonArray<SpecialtyCode>(profile.specialtiesJson, ['TILAWAH_CORRECTION']);
+  const specialties = profile.hasIjazah
+    ? rawSpecialties
+    : rawSpecialties.filter((s) => s !== 'IJAZAH');
   return {
     id: profile.id,
     userId: profile.userId,
@@ -112,8 +125,9 @@ export function serializeTeacherProfile(
     hasIjazah: profile.hasIjazah,
     ijazahDetails: profile.ijazahDetails,
     ijazahCertName: profile.ijazahCertName ?? null,
-    riwayat: parseJsonArray<RiwayahCode>(profile.riwayatJson, ['HAFS']),
-    specialties: parseJsonArray<SpecialtyCode>(profile.specialtiesJson, ['TILAWAH_CORRECTION']),
+    ijazahRiwayat,
+    riwayat,
+    specialties,
     spokenLanguages,
     isActivated: spokenLanguages.length > 0,
     isOnline: profile.isOnline,
@@ -123,6 +137,7 @@ export function serializeTeacherProfile(
     ratingAvg: Number(profile.ratingAvg.toFixed(2)),
     reviewCount: profile.reviewCount,
     totalSessions: profile.totalSessions,
+    ratePerMinuteHalala: profile.ratePerMinuteHalala ?? 150,
     bookingNoticeValue: profile.bookingNoticeValue ?? 2,
     bookingNoticeUnit: (profile.bookingNoticeUnit === 'MINUTES' ||
     profile.bookingNoticeUnit === 'DAYS'
@@ -151,6 +166,10 @@ export function serializeUser(
     spokenLanguagesJson?: string;
     authProvider?: string;
     onboardingCompleted?: boolean;
+    emailVerified?: boolean;
+    minuteBalance?: number;
+    activePlanCode?: string | null;
+    planRenewsAt?: Date | null;
     avatarUrl: string | null;
     teacherProfile?: Parameters<typeof serializeTeacherProfile>[0] | null;
   },
@@ -166,10 +185,16 @@ export function serializeUser(
     preferredLocale: (user.preferredLocale === 'en' ? 'en' : 'ar') as Locale,
     spokenLanguages: parseJsonArray<LanguageCode>(user.spokenLanguagesJson, ['ar']),
     authProvider:
-      user.authProvider === 'GOOGLE' || user.authProvider === 'APPLE'
+      user.authProvider === 'GOOGLE' ||
+      user.authProvider === 'APPLE' ||
+      user.authProvider === 'HUAWEI'
         ? user.authProvider
         : 'LOCAL',
     onboardingCompleted: user.onboardingCompleted ?? true,
+    emailVerified: user.emailVerified ?? false,
+    minuteBalance: user.minuteBalance ?? 0,
+    activePlanCode: user.activePlanCode ?? null,
+    planRenewsAt: user.planRenewsAt ? user.planRenewsAt.toISOString() : null,
     freeTrialsRemaining: trialState?.freeTrialsRemaining ?? MAX_FREE_TRIALS_PER_STUDENT,
     freeTrialTeacherIds: trialState?.freeTrialTeacherIds ?? [],
     avatarUrl: user.avatarUrl,

@@ -5,10 +5,13 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "prisma generate && tsc -p tsconfig.json",
+    "build:prod": "prisma generate --schema=prisma/schema.postgresql.prisma && tsc -p tsconfig.json",
     "start": "prisma db push --skip-generate && tsx prisma/seed.ts && node dist/index.js",
+    "start:prod": "prisma db push --schema=prisma/schema.postgresql.prisma --skip-generate && node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
+    "db:push:prod": "prisma db push --schema=prisma/schema.postgresql.prisma",
     "db:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {

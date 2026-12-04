@@ -543,6 +543,45 @@ adminRouter.get('/overview', async (_req, res) => {
         )
       : 100;
 
+  const [recentTransactionsRaw, teacherEarningsRaw] = await Promise.all([
+    prisma.paymentTransaction.findMany({
+      include: { user: { select: { name: true, email: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+    }),
+    prisma.teacherEarning.findMany({
+      include: {
+        teacher: { select: { name: true } },
+        session: {
+          select: {
+            surahNumber: true,
+            student: { select: { name: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    }),
+  ]);
+
+  let totalRevenueSarHalala = 0;
+  let totalRevenueUsdCents = 0;
+  let paidTransactionsCount = 0;
+  for (const tx of recentTransactionsRaw) {
+    if (tx.status === 'PAID') {
+      paidTransactionsCount += 1;
+      if (tx.currency === 'USD') totalRevenueUsdCents += tx.amountMinor;
+      else totalRevenueSarHalala += tx.amountMinor;
+    }
+  }
+
+  let pendingPayoutsHalala = 0;
+  let paidPayoutsHalala = 0;
+  for (const e of teacherEarningsRaw) {
+    if (e.status === 'PAID') paidPayoutsHalala += e.amountHalala;
+    else pendingPayoutsHalala += e.amountHalala;
+  }
+
   const overview: AdminOverviewDTO = {
     stats: {
       totalTeachers: teachers.length,
@@ -568,6 +607,49 @@ adminRouter.get('/overview', async (_req, res) => {
       reports,
       alerts: alerts.slice(0, 40),
       teacherScorecards,
+    },
+    billing: {
+      totalRevenueSarHalala,
+      totalRevenueUsdCents,
+      paidTransactionsCount,
+      pendingPayoutsHalala,
+      paidPayoutsHalala,
+      recentTransactions: recentTransactionsRaw.map((tx) => ({
+        id: tx.id,
+        gateway: (tx.gateway === 'MOYASAR' || tx.gateway === 'STRIPE'
+          ? tx.gateway
+          : 'SANDBOX') as 'MOYASAR' | 'STRIPE' | 'SANDBOX',
+        planCode: tx.planCode,
+        planType: tx.planType === 'TOPUP' ? ('TOPUP' as const) : ('SUBSCRIPTION' as const),
+        minutesGranted: tx.minutesGranted,
+        amountMinor: tx.amountMinor,
+        currency: tx.currency === 'USD' ? ('USD' as const) : ('SAR' as const),
+        status:
+          tx.status === 'PAID' || tx.status === 'FAILED' || tx.status === 'REFUNDED'
+            ? (tx.status as 'PAID' | 'FAILED' | 'REFUNDED')
+            : ('PENDING' as const),
+        externalId: tx.externalId,
+        checkoutUrl: tx.checkoutUrl,
+        paidAt: tx.paidAt ? tx.paidAt.toISOString() : null,
+        createdAt: tx.createdAt.toISOString(),
+        userName: tx.user?.name,
+        userEmail: tx.user?.email,
+      })),
+      teacherEarnings: teacherEarningsRaw.map((e) => ({
+        id: e.id,
+        teacherId: e.teacherId,
+        teacherName: e.teacher?.name,
+        sessionId: e.sessionId,
+        surahNumber: e.session?.surahNumber,
+        studentName: e.session?.student?.name,
+        minutesEarned: e.minutesEarned,
+        amountHalala: e.amountHalala,
+        currency: 'SAR' as const,
+        status: e.status === 'PAID' ? ('PAID' as const) : ('PENDING' as const),
+        paidAt: e.paidAt ? e.paidAt.toISOString() : null,
+        payoutRef: e.payoutRef,
+        createdAt: e.createdAt.toISOString(),
+      })),
     },
   };
 
@@ -784,4 +866,57 @@ adminRouter.delete('/users/:id', async (req, res) => {
   }
   await prisma.user.delete({ where: { id: req.params.id } });
   return res.json({ deleted: true });
+});
+
+// Admin: Mark a teacher earning entry as PAID (Bank Transfer / STC Pay payout settled)
+adminRouter.patch('/earnings/:earningId/mark-paid', async (req, res) => {
+  const existing = await prisma.teacherEarning.findUnique({
+    where: { id: req.params.earningId },
+  });
+  if (!existing) return res.status(404).json({ error: 'Earning record not found' });
+
+  const payoutRef = typeof req.body?.payoutRef === 'string' ? req.body.payoutRef.trim() : '';
+  await prisma.teacherEarning.update({
+    where: { id: existing.id },
+    data: {
+      status: 'PAID',
+      paidAt: new Date(),
+      payoutRef: payoutRef || `PAY-${Date.now().toString().slice(-6)}`,
+    },
+  });
+  return res.json({ ok: true });
+});
+
+// Admin: Grant complimentary minutes to a student (support / refund / promo)
+adminRouter.post('/users/:userId/grant-minutes', async (req, res) => {
+  const minutes = Math.floor(Number(req.body?.minutes || 0));
+  if (!Number.isFinite(minutes) || minutes < 1 || minutes > 2000) {
+    return res.status(400).json({ error: 'عدد الدقائق يجب أن يكون بين 1 و 2000' });
+  }
+  const note =
+    typeof req.body?.note === 'string' && req.body.note.trim()
+      ? req.body.note.trim()
+      : 'منحة دقائق من الإدارة';
+
+  const target = await prisma.user.findUnique({ where: { id: req.params.userId } });
+  if (!target) return res.status(404).json({ error: 'User not found' });
+
+  const nextBalance = target.minuteBalance + minutes;
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: target.id },
+      data: { minuteBalance: nextBalance },
+    }),
+    prisma.minuteLedgerEntry.create({
+      data: {
+        userId: target.id,
+        deltaMinutes: minutes,
+        balanceAfter: nextBalance,
+        reason: 'ADMIN_GRANT',
+        note,
+      },
+    }),
+  ]);
+
+  return res.json({ minuteBalance: nextBalance });
 });

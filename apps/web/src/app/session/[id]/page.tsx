@@ -104,10 +104,11 @@ export default function SessionRoomPage() {
   const [updatingNote, setUpdatingNote] = useState(false);
   const [deletingNoteId, setDeletingNoteId] = useState<string | null>(null);
 
-  // Media / WebRTC state
+  // Media / WebRTC & LiveKit Cloud state
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(false);
   const [mediaStatus, setMediaStatus] = useState<'idle' | 'ready' | 'connected' | 'fallback'>('idle');
+  const [mediaEngine, setMediaEngine] = useState<'livekit' | 'webrtc-p2p'>('webrtc-p2p');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -409,6 +410,16 @@ export default function SessionRoomPage() {
     let cancelled = false;
 
     async function startMedia() {
+      // Request LiveKit Cloud production media token first (falls back cleanly to WebRTC P2P when keys aren't configured)
+      try {
+        const tokenRes = await api.getSessionMediaToken(sessionId);
+        if (!cancelled) {
+          setMediaEngine(tokenRes.provider);
+        }
+      } catch {
+        if (!cancelled) setMediaEngine('webrtc-p2p');
+      }
+
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
         setMediaStatus('fallback');
         return;
@@ -1633,6 +1644,7 @@ export default function SessionRoomPage() {
             <div className="flex items-center justify-between text-xs text-white/75">
               <span>{peerName}</span>
               <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px]">
+                {mediaEngine === 'livekit' ? 'LiveKit HD • ' : ''}
                 {mediaStatus === 'connected'
                   ? locale === 'ar'
                     ? 'الصوت متصل'

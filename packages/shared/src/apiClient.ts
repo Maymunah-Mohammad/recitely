@@ -4,7 +4,10 @@ import type {
   AuthResponseDTO,
   AvailabilitySlotDTO,
   LanguageCode,
+  MediaTokenResponseDTO,
   NoteCategory,
+  PaymentGateway,
+  PaymentTransactionDTO,
   ReportReason,
   ReportStatus,
   ReviewDTO,
@@ -16,7 +19,9 @@ import type {
   SessionTajweedEntryDTO,
   SessionType,
   StudentTajweedMapDTO,
+  StudentWalletDTO,
   TeacherCardDTO,
+  TeacherEarningsSummaryDTO,
   TeacherFilterParams,
   UserDTO,
 } from './types';
@@ -84,13 +89,61 @@ export function createRecitlyClient(config: RecitlyClientConfig) {
       });
     },
     getAuthProviders() {
-      return request<{ google: boolean; apple: boolean }>('/api/auth/providers');
+      return request<{ google: boolean; apple: boolean; huawei: boolean }>('/api/auth/providers');
     },
     completeOAuthOnboarding(payload: Record<string, unknown>) {
       return request<AuthResponseDTO>('/api/auth/complete-onboarding', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
+    },
+    forgotPassword(email: string) {
+      return request<{ ok: boolean; devResetToken?: string; message?: string }>(
+        '/api/auth/forgot-password',
+        {
+          method: 'POST',
+          body: JSON.stringify({ email }),
+        },
+      );
+    },
+    resetPassword(token: string, password: string) {
+      return request<{ ok: boolean; message?: string }>('/api/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({ token, password }),
+      });
+    },
+
+    // Billing & Wallet (Moyasar + Stripe + Teacher Earnings)
+    getMyWallet() {
+      return request<StudentWalletDTO>('/api/billing/wallet');
+    },
+    createCheckout(payload: {
+      planCode: string;
+      gateway: PaymentGateway;
+      currency?: 'SAR' | 'USD';
+      returnUrl?: string;
+    }) {
+      return request<{
+        mode: 'redirect' | 'instant';
+        checkoutUrl?: string;
+        transaction: PaymentTransactionDTO;
+        minuteBalance?: number;
+      }>('/api/billing/checkout', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    verifyPayment(transactionId: string, externalId?: string) {
+      return request<{ transaction: PaymentTransactionDTO; minuteBalance: number }>(
+        '/api/billing/verify',
+        {
+          method: 'POST',
+          body: JSON.stringify({ transactionId, externalId }),
+        },
+      );
+    },
+    getMyTeacherEarnings() {
+      return request<TeacherEarningsSummaryDTO>('/api/billing/teacher-earnings');
     },
 
     // Teachers
@@ -145,6 +198,11 @@ export function createRecitlyClient(config: RecitlyClientConfig) {
     },
     getSession(sessionId: string) {
       return request<{ session: SessionDTO }>(`/api/sessions/${sessionId}`);
+    },
+    getSessionMediaToken(sessionId: string) {
+      return request<MediaTokenResponseDTO>(`/api/sessions/${sessionId}/media-token`, {
+        method: 'POST',
+      });
     },
     createSession(payload: {
       teacherId: string;
@@ -308,6 +366,18 @@ export function createRecitlyClient(config: RecitlyClientConfig) {
       return request<{ isSuspended: boolean }>(`/api/admin/users/${userId}/suspend`, {
         method: 'PATCH',
         body: JSON.stringify({ isSuspended }),
+      });
+    },
+    adminMarkEarningPaid(earningId: string, payoutRef?: string) {
+      return request<{ ok: boolean }>(`/api/admin/earnings/${earningId}/mark-paid`, {
+        method: 'PATCH',
+        body: JSON.stringify({ payoutRef: payoutRef ?? '' }),
+      });
+    },
+    adminGrantMinutes(userId: string, minutes: number, note?: string) {
+      return request<{ minuteBalance: number }>(`/api/admin/users/${userId}/grant-minutes`, {
+        method: 'POST',
+        body: JSON.stringify({ minutes, note }),
       });
     },
   };

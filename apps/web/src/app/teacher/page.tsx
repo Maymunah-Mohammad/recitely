@@ -16,12 +16,14 @@ import {
   Save,
   Trash2,
   PhoneIncoming,
+  Wallet,
 } from 'lucide-react';
 import {
   BOOKING_NOTICE_UNITS,
   DAYS_OF_WEEK,
   formatBookingNotice,
   formatMinutesRemaining,
+  formatMoney,
   getLanguageLabel,
   getSessionAccessState,
   getSurahMeta,
@@ -31,6 +33,7 @@ import {
   type BookingNoticeUnit,
   type LanguageCode,
   type SessionDTO,
+  type TeacherEarningsSummaryDTO,
 } from '@recitly/shared';
 import { useApp } from '@/lib/context';
 
@@ -42,6 +45,7 @@ export default function TeacherHubPage() {
   const [toggling, setToggling] = useState(false);
   const [acceptsFreeTrial, setAcceptsFreeTrial] = useState(true);
   const [savingFreeTrial, setSavingFreeTrial] = useState(false);
+  const [earnings, setEarnings] = useState<TeacherEarningsSummaryDTO | null>(null);
   const [sessions, setSessions] = useState<SessionDTO[]>([]);
   const [slots, setSlots] = useState<AvailabilitySlotDTO[]>([]);
   const [savingSlots, setSavingSlots] = useState(false);
@@ -73,8 +77,12 @@ export default function TeacherHubPage() {
     setAcceptedLanguages(user.teacherProfile?.spokenLanguages ?? []);
     setBookingNoticeValue(user.teacherProfile?.bookingNoticeValue ?? 2);
     setBookingNoticeUnit(user.teacherProfile?.bookingNoticeUnit ?? 'HOURS');
-    const res = await api.listMySessions();
+    const [res, earnRes] = await Promise.all([
+      api.listMySessions(),
+      api.getMyTeacherEarnings().catch(() => null),
+    ]);
     setSessions(res.sessions);
+    if (earnRes) setEarnings(earnRes);
   }, [api, user]);
 
   useEffect(() => {
@@ -624,6 +632,59 @@ export default function TeacherHubPage() {
             )}
           </div>
         </section>
+
+        {/* Teacher Earnings & Payouts Ledger */}
+        {earnings && (
+          <section
+            aria-label={locale === 'ar' ? 'مستحقات وأرباح المعلم' : 'Teacher Earnings & Payouts'}
+            className="rounded-3xl border border-gold-400/60 bg-gradient-to-br from-emerald-950 via-emerald-900 to-emerald-800 p-6 text-white shadow-sm lg:col-span-12"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/15 text-gold-300">
+                  <Wallet aria-hidden="true" className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-extrabold">
+                    {locale === 'ar' ? 'محفظة ومستحقات المعلم' : 'Teacher Earnings Wallet'}
+                  </h2>
+                  <p className="text-xs text-emerald-100/85">
+                    {locale === 'ar'
+                      ? `معدل الأجر الحالي: ${formatMoney(earnings.ratePerMinuteHalala, 'SAR', 'ar')} / دقيقة (${formatMoney(earnings.ratePerMinuteHalala * 60, 'SAR', 'ar')} / ساعة)`
+                      : `Current rate: ${formatMoney(earnings.ratePerMinuteHalala, 'SAR', 'en')} / min`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3 text-center">
+                <div className="rounded-2xl bg-white/10 px-4 py-2.5">
+                  <p className="text-[10px] text-emerald-200">
+                    {locale === 'ar' ? 'بانتظار الصرف' : 'Pending'}
+                  </p>
+                  <p className="mt-0.5 text-base font-extrabold text-gold-300">
+                    {formatMoney(earnings.pendingAmountHalala, 'SAR', locale)}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-white/10 px-4 py-2.5">
+                  <p className="text-[10px] text-emerald-200">
+                    {locale === 'ar' ? 'تم صرفه' : 'Paid Out'}
+                  </p>
+                  <p className="mt-0.5 text-base font-extrabold text-emerald-200">
+                    {formatMoney(earnings.paidAmountHalala, 'SAR', locale)}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-white/10 px-4 py-2.5">
+                  <p className="text-[10px] text-emerald-200">
+                    {locale === 'ar' ? 'إجمالي الدقائق' : 'Total Minutes'}
+                  </p>
+                  <p className="mt-0.5 text-base font-extrabold text-white">
+                    {earnings.totalMinutesEarned} {locale === 'ar' ? 'د' : 'm'}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
 
         {/* Advance Booking Notice Settings Card */}
         <div className="rounded-3xl border border-emerald-800/20 bg-emerald-50/60 p-5 shadow-sm lg:col-span-12">

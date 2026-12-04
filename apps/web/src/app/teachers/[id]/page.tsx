@@ -166,8 +166,25 @@ export default function TeacherProfilePage() {
                   <Award className="h-4 w-4" />
                   {t(locale, 'ijazahCertified')}
                 </div>
+                {teacher.profile.ijazahRiwayat && teacher.profile.ijazahRiwayat.length > 0 && (
+                  <div className="mt-2">
+                    <p className="text-[11px] font-bold text-emerald-950">
+                      {locale === 'ar' ? 'الروايات المُجاز فيها بسند:' : 'Ijazah-Certified Riwayat:'}
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {teacher.profile.ijazahRiwayat.map((r) => (
+                        <span
+                          key={r}
+                          className="rounded-full bg-emerald-800 px-2.5 py-0.5 text-[11px] font-bold text-white"
+                        >
+                          ✓ {getRiwayahLabel(r, locale)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {teacher.profile.ijazahDetails && (
-                  <p className="mt-1 text-xs text-emerald-950/80">
+                  <p className="mt-2 text-xs text-emerald-950/80">
                     {teacher.profile.ijazahDetails}
                   </p>
                 )}
@@ -176,16 +193,40 @@ export default function TeacherProfilePage() {
 
             <div className="mt-5 grid gap-4 border-t border-parchment-200 pt-5 sm:grid-cols-3">
               <div>
-                <p className="text-xs font-bold text-stone-500">{t(locale, 'filterRiwayah')}</p>
+                <p className="text-xs font-bold text-stone-500">
+                  {teacher.profile.hasIjazah
+                    ? locale === 'ar'
+                      ? 'روايات أخرى يدرّسها (بدون إجازة)'
+                      : 'Other Taught Riwayat'
+                    : t(locale, 'filterRiwayah')}
+                </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {teacher.profile.riwayat.map((r) => (
-                    <span
-                      key={r}
-                      className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800"
-                    >
-                      {getRiwayahLabel(r, locale)}
+                  {(teacher.profile.hasIjazah
+                    ? teacher.profile.riwayat.filter(
+                        (r) => !(teacher.profile.ijazahRiwayat ?? []).includes(r),
+                      )
+                    : teacher.profile.riwayat
+                  ).length > 0 ? (
+                    (teacher.profile.hasIjazah
+                      ? teacher.profile.riwayat.filter(
+                          (r) => !(teacher.profile.ijazahRiwayat ?? []).includes(r),
+                        )
+                      : teacher.profile.riwayat
+                    ).map((r) => (
+                      <span
+                        key={r}
+                        className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800"
+                      >
+                        {getRiwayahLabel(r, locale)}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-xs text-stone-500">
+                      {locale === 'ar'
+                        ? 'يدرّس الروايات المجاز فيها أعلاه'
+                        : 'Teaches certified Riwayat above'}
                     </span>
-                  ))}
+                  )}
                 </div>
               </div>
               <div>

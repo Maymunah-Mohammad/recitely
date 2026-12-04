@@ -4,12 +4,15 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import {
   completeOAuthOnboardingSchema,
+  forgotPasswordSchema,
   loginSchema,
   registerSchema,
+  resetPasswordSchema,
   updateUserLanguagesSchema,
 } from '@recitly/shared';
 import { getBusyTeacherIds, getUserFreeTrialState, prisma, serializeUser } from '../db';
 import { requireAuth, signAuthToken } from '../auth';
+import { sendPasswordResetEmail } from '../notifications';
 
 const OAUTH_STATE_SECRET =
   process.env.JWT_SECRET || 'recitly-dev-jwt-secret-change-in-production-2026';
@@ -95,11 +98,22 @@ authRouter.post('/register', async (req, res) => {
                 ijazahDetails: data.ijazahDetails || null,
                 ijazahCertName: data.hasIjazah ? data.ijazahCertName || null : null,
                 ijazahCertData: data.hasIjazah ? data.ijazahCertData || null : null,
-                riwayatJson: JSON.stringify(data.riwayat?.length ? data.riwayat : ['HAFS']),
+                ijazahRiwayatJson: JSON.stringify(
+                  data.hasIjazah && data.ijazahRiwayat?.length ? data.ijazahRiwayat : [],
+                ),
+                riwayatJson: JSON.stringify(
+                  Array.from(
+                    new Set([
+                      ...(data.hasIjazah && data.ijazahRiwayat ? data.ijazahRiwayat : []),
+                      ...(data.riwayat?.length ? data.riwayat : ['HAFS']),
+                    ]),
+                  ),
+                ),
                 specialtiesJson: JSON.stringify(
-                  data.specialties?.length
+                  (data.specialties?.length
                     ? data.specialties
-                    : ['TILAWAH_CORRECTION', 'HIFZ_TASMEE'],
+                    : ['TILAWAH_CORRECTION', 'HIFZ_TASMEE']
+                  ).filter((s) => data.hasIjazah || s !== 'IJAZAH'),
                 ),
                 spokenLanguagesJson: JSON.stringify(data.spokenLanguages),
                 headlineAr: 'معلم قرآن كريم وتجويد',
@@ -231,7 +245,88 @@ authRouter.get('/providers', (_req, res) => {
         process.env.APPLE_KEY_ID &&
         process.env.APPLE_PRIVATE_KEY,
     ),
+    huawei: Boolean(process.env.HUAWEI_CLIENT_ID && process.env.HUAWEI_CLIENT_SECRET),
   });
+});
+
+// Forgot Password — generates secure 30-min token & sends reset email
+authRouter.post('/forgot-password', async (req, res) => {
+  const parsed = forgotPasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'الرجاء إدخال بريد إلكتروني صحيح' });
+  }
+
+  const email = parsed.data.email.toLowerCase().trim();
+  const user = await prisma.user.findUnique({ where: { email } });
+
+  // Always return ok to avoid email enumeration in production
+  if (!user) {
+    return res.json({
+      ok: true,
+      message: 'إذا كان البريد الإلكتروني مسجلاً لدينا، فقد أرسلنا رابط إعادة تعيين كلمة المرور.',
+    });
+  }
+
+  const rawToken = crypto.randomBytes(24).toString('hex');
+  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+  const expiresAt = new Date(Date.now() + 30 * 60_000);
+
+  await prisma.passwordResetToken.create({
+    data: {
+      userId: user.id,
+      tokenHash,
+      expiresAt,
+    },
+  });
+
+  const webOrigin = resolveWebOrigin(
+    typeof req.body?.webOrigin === 'string' ? req.body.webOrigin : undefined,
+  );
+  const resetUrl = `${webOrigin}/auth?reset_token=${encodeURIComponent(rawToken)}`;
+
+  const mailResult = await sendPasswordResetEmail({
+    to: user.email,
+    name: user.name,
+    resetUrl,
+    locale: user.preferredLocale === 'en' ? 'en' : 'ar',
+  });
+
+  return res.json({
+    ok: true,
+    message: 'تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني.',
+    // In local dev without Resend configured, return the token so the flow can be tested immediately
+    ...(mailResult.provider === 'console' && process.env.NODE_ENV !== 'production'
+      ? { devResetToken: rawToken }
+      : {}),
+  });
+});
+
+// Reset Password with token
+authRouter.post('/reset-password', async (req, res) => {
+  const parsed = resetPasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'الرابط غير صالح أو كلمة المرور قصيرة (6 أحرف على الأقل)' });
+  }
+
+  const tokenHash = crypto.createHash('sha256').update(parsed.data.token).digest('hex');
+  const record = await prisma.passwordResetToken.findUnique({ where: { tokenHash } });
+  if (!record || record.usedAt || record.expiresAt.getTime() < Date.now()) {
+    return res.status(400).json({ error: 'رابط إعادة التعيين منتهي الصلاحية أو مستخدم مسبقاً' });
+  }
+
+  const passwordHash = await bcrypt.hash(parsed.data.password, 10);
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: record.userId },
+      data: { passwordHash },
+    }),
+    prisma.passwordResetToken.update({
+      where: { id: record.id },
+      data: { usedAt: new Date() },
+    }),
+  ]);
+
+  return res.json({ ok: true, message: 'تم تحديث كلمة المرور بنجاح — يمكنك تسجيل الدخول الآن.' });
 });
 
 // Start Sign in with Google (OAuth 2.0 Authorization Code Flow)
@@ -456,6 +551,244 @@ authRouter.get('/apple', (req, res) => {
   return res.redirect(`https://appleid.apple.com/auth/authorize?${params.toString()}`);
 });
 
+function resolveHuaweiCallbackUrl(req: Request): string {
+  if (process.env.HUAWEI_REDIRECT_URI) {
+    return process.env.HUAWEI_REDIRECT_URI;
+  }
+  const host = req.get('x-forwarded-host') || req.get('host') || 'localhost:4000';
+  const proto = req.get('x-forwarded-proto') || req.protocol || 'http';
+  return `${proto}://${host}/api/auth/huawei/callback`;
+}
+
+// Start Sign in with Huawei ID (Huawei Account Kit OAuth 2.0 Authorization Code Flow)
+authRouter.get('/huawei', (req, res) => {
+  const clientId = process.env.HUAWEI_CLIENT_ID;
+  const clientSecret = process.env.HUAWEI_CLIENT_SECRET;
+  const webOrigin = resolveWebOrigin(
+    typeof req.query.webOrigin === 'string' ? req.query.webOrigin : undefined,
+  );
+  const mobileRedirect =
+    typeof req.query.mobileRedirect === 'string' &&
+    req.query.mobileRedirect.startsWith('recitly://')
+      ? req.query.mobileRedirect
+      : undefined;
+
+  if (!clientId || !clientSecret) {
+    return res.redirect(
+      `${webOrigin}/auth?oauth_error=${encodeURIComponent(
+        'الدخول بحساب Huawei جاهز — يرجى إضافة HUAWEI_CLIENT_ID و HUAWEI_CLIENT_SECRET في إعدادات الخادم',
+      )}`,
+    );
+  }
+
+  const redirectUri = resolveHuaweiCallbackUrl(req);
+  const state = jwt.sign(
+    {
+      webOrigin,
+      redirectUri,
+      mobileRedirect,
+      nonce: crypto.randomBytes(12).toString('hex'),
+    },
+    OAUTH_STATE_SECRET,
+    { expiresIn: '10m' },
+  );
+
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    scope: 'openid email profile',
+    access_type: 'offline',
+    state,
+  });
+
+  return res.redirect(
+    `https://oauth-login.cloud.huawei.com/oauth2/v3/authorize?${params.toString()}`,
+  );
+});
+
+// Handle Huawei ID OAuth 2.0 Callback
+authRouter.get('/huawei/callback', async (req, res) => {
+  const fallbackWeb = resolveWebOrigin();
+  const errorParam = typeof req.query.error === 'string' ? req.query.error : null;
+  const code = typeof req.query.code === 'string' ? req.query.code : null;
+  const stateRaw = typeof req.query.state === 'string' ? req.query.state : null;
+
+  if (errorParam || !code || !stateRaw) {
+    return res.redirect(
+      `${fallbackWeb}/auth?oauth_error=${encodeURIComponent('تم إلغاء تسجيل الدخول بحساب Huawei')}`,
+    );
+  }
+
+  let webOrigin = fallbackWeb;
+  let redirectUri = resolveHuaweiCallbackUrl(req);
+  let mobileRedirect: string | undefined;
+  try {
+    const decoded = jwt.verify(stateRaw, OAUTH_STATE_SECRET) as {
+      webOrigin?: string;
+      redirectUri?: string;
+      mobileRedirect?: string;
+    };
+    webOrigin = resolveWebOrigin(decoded.webOrigin);
+    if (decoded.redirectUri) redirectUri = decoded.redirectUri;
+    if (decoded.mobileRedirect?.startsWith('recitly://')) {
+      mobileRedirect = decoded.mobileRedirect;
+    }
+  } catch {
+    return res.redirect(
+      `${fallbackWeb}/auth?oauth_error=${encodeURIComponent('انتهت صلاحية جلسة التحقق من Huawei، حاول مجدداً')}`,
+    );
+  }
+
+  const clientId = process.env.HUAWEI_CLIENT_ID;
+  const clientSecret = process.env.HUAWEI_CLIENT_SECRET;
+  if (!clientId || !clientSecret) {
+    return res.redirect(
+      `${webOrigin}/auth?oauth_error=${encodeURIComponent('مفاتيح Huawei غير مهيأة على الخادم')}`,
+    );
+  }
+
+  try {
+    const tokenRes = await fetch('https://oauth-login.cloud.huawei.com/oauth2/v3/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri,
+      }).toString(),
+    });
+
+    if (!tokenRes.ok) {
+      const errBody = await tokenRes.text();
+      console.error('[Huawei OAuth] token exchange failed:', errBody);
+      return res.redirect(
+        `${webOrigin}/auth?oauth_error=${encodeURIComponent('تعذّر التحقق من حساب Huawei — تأكد من رابط العودة في AppGallery Connect')}`,
+      );
+    }
+
+    const tokenJson = (await tokenRes.json()) as { access_token?: string; id_token?: string };
+    if (!tokenJson.access_token) {
+      throw new Error('Missing Huawei access_token');
+    }
+
+    const profileRes = await fetch(
+      'https://account.cloud.huawei.com/rest.php?nsp_svc=GOpen.User.getInfo',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          access_token: tokenJson.access_token,
+          getNickName: '1',
+        }).toString(),
+      },
+    );
+
+    const profile = (profileRes.ok ? await profileRes.json() : {}) as {
+      openID?: string;
+      unionID?: string;
+      email?: string;
+      displayName?: string;
+      headPictureURL?: string;
+    };
+
+    // Also decode id_token payload as fallback for email/sub
+    let idSub: string | undefined;
+    let idEmail: string | undefined;
+    let idName: string | undefined;
+    if (tokenJson.id_token) {
+      const decodedId = jwt.decode(tokenJson.id_token) as {
+        sub?: string;
+        email?: string;
+        display_name?: string;
+        name?: string;
+      } | null;
+      idSub = decodedId?.sub;
+      idEmail = decodedId?.email;
+      idName = decodedId?.display_name || decodedId?.name;
+    }
+
+    const providerId = profile.unionID || profile.openID || idSub || null;
+    const rawEmail = (profile.email || idEmail)?.toLowerCase().trim();
+    const email =
+      rawEmail || (providerId ? `huawei_${providerId.slice(0, 16)}@users.recitly.app` : null);
+
+    if (!email) {
+      return res.redirect(
+        `${webOrigin}/auth?oauth_error=${encodeURIComponent('تعذّر الحصول على بيانات حساب Huawei')}`,
+      );
+    }
+
+    let user = await prisma.user.findUnique({
+      where: { email },
+      include: { teacherProfile: { include: { availabilitySlots: true } } },
+    });
+
+    let needsOnboarding = false;
+
+    if (!user) {
+      const randomPassword = crypto.randomBytes(24).toString('hex');
+      const passwordHash = await bcrypt.hash(randomPassword, 10);
+      user = await prisma.user.create({
+        data: {
+          name: (profile.displayName || idName || email.split('@')[0]).trim(),
+          email,
+          passwordHash,
+          role: 'STUDENT',
+          gender: 'MALE',
+          preferredLocale: 'ar',
+          spokenLanguagesJson: JSON.stringify(['ar']),
+          authProvider: 'HUAWEI',
+          providerId,
+          emailVerified: Boolean(rawEmail),
+          onboardingCompleted: false,
+          avatarUrl: profile.headPictureURL || null,
+        },
+        include: { teacherProfile: { include: { availabilitySlots: true } } },
+      });
+      needsOnboarding = true;
+    } else {
+      if (!user.providerId && providerId) {
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            providerId,
+            avatarUrl: user.avatarUrl || profile.headPictureURL || null,
+          },
+          include: { teacherProfile: { include: { availabilitySlots: true } } },
+        });
+      }
+      needsOnboarding = !user.onboardingCompleted;
+    }
+
+    if (user.isSuspended) {
+      return res.redirect(
+        `${webOrigin}/auth?oauth_error=${encodeURIComponent('تم تعليق هذا الحساب مؤقتاً من قِبل الإدارة')}`,
+      );
+    }
+
+    const token = signAuthToken({
+      userId: user.id,
+      role: user.role as 'STUDENT' | 'TEACHER' | 'ADMIN',
+      email: user.email,
+    });
+
+    const redirectParams = new URLSearchParams({ oauth_token: token });
+    if (needsOnboarding) redirectParams.set('needs_onboarding', '1');
+    if (mobileRedirect) {
+      return res.redirect(`${mobileRedirect}?${redirectParams.toString()}`);
+    }
+    return res.redirect(`${webOrigin}/auth?${redirectParams.toString()}`);
+  } catch (err) {
+    console.error('[Huawei OAuth] callback error:', err);
+    return res.redirect(
+      `${webOrigin}/auth?oauth_error=${encodeURIComponent('حدث خطأ أثناء تسجيل الدخول عبر Huawei')}`,
+    );
+  }
+});
+
 // Complete first-time onboarding for new Google/Apple users (choose Student/Teacher, gender, languages)
 authRouter.post('/complete-onboarding', requireAuth, async (req, res) => {
   const parsed = completeOAuthOnboardingSchema.safeParse(req.body);
@@ -492,11 +825,22 @@ authRouter.post('/complete-onboarding', requireAuth, async (req, res) => {
                 ijazahDetails: d.ijazahDetails || null,
                 ijazahCertName: d.hasIjazah ? d.ijazahCertName || null : null,
                 ijazahCertData: d.hasIjazah ? d.ijazahCertData || null : null,
-                riwayatJson: JSON.stringify(d.riwayat?.length ? d.riwayat : ['HAFS']),
+                ijazahRiwayatJson: JSON.stringify(
+                  d.hasIjazah && d.ijazahRiwayat?.length ? d.ijazahRiwayat : [],
+                ),
+                riwayatJson: JSON.stringify(
+                  Array.from(
+                    new Set([
+                      ...(d.hasIjazah && d.ijazahRiwayat ? d.ijazahRiwayat : []),
+                      ...(d.riwayat?.length ? d.riwayat : ['HAFS']),
+                    ]),
+                  ),
+                ),
                 specialtiesJson: JSON.stringify(
-                  d.specialties?.length
+                  (d.specialties?.length
                     ? d.specialties
-                    : ['TILAWAH_CORRECTION', 'HIFZ_TASMEE'],
+                    : ['TILAWAH_CORRECTION', 'HIFZ_TASMEE']
+                  ).filter((s) => d.hasIjazah || s !== 'IJAZAH'),
                 ),
                 spokenLanguagesJson: JSON.stringify(d.spokenLanguages),
                 headlineAr: 'معلم قرآن كريم وتجويد',

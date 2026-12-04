@@ -1,0 +1,243 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                  String          @id @default(cuid())
+  name                String
+  email               String          @unique
+  passwordHash        String
+  role                String          @default("STUDENT") // STUDENT | TEACHER | ADMIN
+  gender              String          @default("MALE") // MALE | FEMALE
+  preferredLocale     String          @default("ar") // ar | en
+  spokenLanguagesJson String          @default("[\"ar\"]")
+  authProvider        String          @default("LOCAL") // LOCAL | GOOGLE | APPLE | HUAWEI
+  providerId          String?
+  onboardingCompleted Boolean         @default(true)
+  emailVerified       Boolean         @default(false)
+  isSuspended         Boolean         @default(false)
+  minuteBalance       Int             @default(0)
+  activePlanCode      String?
+  planRenewsAt        DateTime?
+  avatarUrl           String?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  teacherProfile      TeacherProfile?
+  studentSessions     Session[]       @relation("StudentSessions")
+  teacherSessions     Session[]       @relation("TeacherSessions")
+  sessionNotes        SessionNote[]
+  reviewsGiven        Review[]        @relation("StudentReviews")
+  reviewsReceived     Review[]        @relation("TeacherReviews")
+  sessionReports      SessionReport[]
+  blockedStudents     TeacherBlockedStudent[] @relation("TeacherBlocks")
+  blockedByList       TeacherBlockedStudent[] @relation("StudentBlockedBy")
+  paymentTransactions PaymentTransaction[]
+  minuteLedger        MinuteLedgerEntry[]
+  teacherEarnings     TeacherEarning[]
+  passwordResetTokens PasswordResetToken[]
+}
+
+model TeacherProfile {
+  id                  String             @id @default(cuid())
+  userId              String             @unique
+  user                User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  headlineAr          String             @default("")
+  headlineEn          String             @default("")
+  bioAr               String             @default("")
+  bioEn               String             @default("")
+  country             String             @default("السعودية")
+  yearsExperience     Int                @default(3)
+  hasIjazah           Boolean            @default(false)
+  ijazahDetails       String?
+  ijazahCertName      String?
+  ijazahCertData      String?
+  ijazahRiwayatJson   String             @default("[]")
+  riwayatJson         String             @default("[\"HAFS\"]")
+  specialtiesJson     String             @default("[\"TILAWAH_CORRECTION\",\"HIFZ_TASMEE\"]")
+  spokenLanguagesJson String             @default("[]")
+  isOnline            Boolean            @default(false)
+  acceptsFreeTrial    Boolean            @default(true)
+  isVerified          Boolean            @default(true)
+  ratingAvg           Float              @default(5.0)
+  reviewCount         Int                @default(0)
+  totalSessions       Int                @default(0)
+  ratePerMinuteHalala Int                @default(150) // 1.50 SAR/min = 90 SAR/hr
+  bookingNoticeValue  Int                @default(2)
+  bookingNoticeUnit   String             @default("HOURS") // MINUTES | HOURS | DAYS
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  availabilitySlots   AvailabilitySlot[]
+}
+
+model AvailabilitySlot {
+  id               String         @id @default(cuid())
+  teacherProfileId String
+  teacherProfile   TeacherProfile @relation(fields: [teacherProfileId], references: [id], onDelete: Cascade)
+  dayOfWeek        Int            // 0..6
+  startTime        String         // HH:mm
+  endTime          String         // HH:mm
+  timezone         String         @default("Asia/Riyadh")
+}
+
+model Session {
+  id              String        @id @default(cuid())
+  type            String        @default("INSTANT") // INSTANT | SCHEDULED
+  mode            String        @default("AUDIO") // AUDIO | VIDEO
+  isFreeTrial     Boolean       @default(false)
+  status          String        @default("RINGING") // RINGING | SCHEDULED | ACTIVE | COMPLETED | CANCELLED | DECLINED
+  studentId       String
+  student         User          @relation("StudentSessions", fields: [studentId], references: [id], onDelete: Cascade)
+  teacherId       String
+  teacher         User          @relation("TeacherSessions", fields: [teacherId], references: [id], onDelete: Cascade)
+  scheduledAt     DateTime?
+  startedAt       DateTime?
+  endedAt         DateTime?
+  cancelledAt     DateTime?
+  cancelledById   String?
+  teacherJoinedAt DateTime?
+  studentJoinedAt DateTime?
+  durationMinutes Int           @default(20)
+  surahNumber     Int           @default(1)
+  ayahFrom        Int           @default(1)
+  ayahTo          Int?
+  studentGoal     String?
+  goalStepsJson   String?
+  teacherSummary    String?
+  nextHomework      String?
+  tajweedErrorsJson String?
+  minutesBilled     Int           @default(0)
+  reminder15SentAt  DateTime?
+  recordingUrl      String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  notes             SessionNote[]
+  chatMessages      SessionChatLog[]
+  reports           SessionReport[]
+  review            Review?
+  teacherEarning    TeacherEarning?
+}
+
+model SessionNote {
+  id          String   @id @default(cuid())
+  sessionId   String
+  session     Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  authorId    String
+  author      User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  surahNumber Int
+  ayahNumber  Int
+  category    String   @default("TAJWEED") // HIFZ | TAJWEED | TASHKEEL | GENERAL
+  text        String
+  createdAt   DateTime @default(now())
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  sessionId String   @unique
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  studentId String
+  student   User     @relation("StudentReviews", fields: [studentId], references: [id], onDelete: Cascade)
+  teacherId String
+  teacher   User     @relation("TeacherReviews", fields: [teacherId], references: [id], onDelete: Cascade)
+  rating    Int
+  comment   String   @default("")
+  createdAt DateTime @default(now())
+}
+
+model SessionReport {
+  id           String    @id @default(cuid())
+  sessionId    String
+  session      Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  reporterId   String
+  reporter     User      @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  reporterRole String    @default("STUDENT") // STUDENT | TEACHER
+  reason       String    @default("OTHER") // NO_SHOW_OR_LATE | SHORT_SESSION | AUDIO_TECH_ISSUE | TEACHING_QUALITY | INAPPROPRIATE_BEHAVIOR | OTHER
+  details      String    @default("")
+  status       String    @default("OPEN") // OPEN | REVIEWING | RESOLVED | DISMISSED
+  adminNotes   String?
+  resolvedAt   DateTime?
+  createdAt    DateTime  @default(now())
+}
+
+model SessionChatLog {
+  id         String   @id @default(cuid())
+  sessionId  String
+  session    Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  senderId   String
+  senderName String
+  text       String
+  createdAt  DateTime @default(now())
+}
+
+model TeacherBlockedStudent {
+  id        String   @id @default(cuid())
+  teacherId String
+  teacher   User     @relation("TeacherBlocks", fields: [teacherId], references: [id], onDelete: Cascade)
+  studentId String
+  student   User     @relation("StudentBlockedBy", fields: [studentId], references: [id], onDelete: Cascade)
+  reason    String   @default("")
+  createdAt DateTime @default(now())
+
+  @@unique([teacherId, studentId])
+}
+
+model PaymentTransaction {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gateway        String    @default("SANDBOX") // MOYASAR | STRIPE | SANDBOX
+  planCode       String
+  planType       String    @default("SUBSCRIPTION") // SUBSCRIPTION | TOPUP
+  minutesGranted Int
+  amountMinor    Int       // halalas (SAR) or cents (USD)
+  currency       String    @default("SAR") // SAR | USD
+  status         String    @default("PENDING") // PENDING | PAID | FAILED | REFUNDED
+  externalId     String?   @unique
+  checkoutUrl    String?
+  paidAt         DateTime?
+  createdAt      DateTime  @default(now())
+}
+
+model MinuteLedgerEntry {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deltaMinutes Int
+  balanceAfter Int
+  reason       String   // PLAN_PURCHASE | TOPUP_PURCHASE | SESSION_DEBIT | ADMIN_GRANT | REFUND
+  referenceId  String?
+  note         String?
+  createdAt    DateTime @default(now())
+}
+
+model TeacherEarning {
+  id            String    @id @default(cuid())
+  teacherId     String
+  teacher       User      @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  sessionId     String    @unique
+  session       Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  minutesEarned Int
+  amountHalala  Int
+  currency      String    @default("SAR")
+  status        String    @default("PENDING") // PENDING | PAID
+  paidAt        DateTime?
+  payoutRef     String?
+  createdAt     DateTime  @default(now())
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+}

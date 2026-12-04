@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import Link from 'next/link';
 import './globals.css';
 import { AppProvider } from '@/lib/context';
 import { Navbar } from '@/components/Navbar';
@@ -46,14 +47,37 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </main>
           <footer
             role="contentinfo"
-            className="mt-12 border-t border-parchment-300 bg-white/80 py-6 text-center text-xs text-stone-700"
+            className="mt-12 border-t border-parchment-300 bg-white/85 py-7 text-center text-xs text-stone-700"
           >
             <div className="mx-auto max-w-7xl px-4 sm:px-6">
-              <p className="font-semibold text-emerald-950">
+              <p className="font-bold text-emerald-950">
                 Recitly — اقرأ وسمّع القرآن مباشرة مع معلمك
               </p>
               <p className="mt-1 text-stone-600">
                 موقع سهل وواضح للجميع، ويدعم المكفوفين وضعاف البصر من المعلمين والطلاب.
+              </p>
+              <nav
+                aria-label="الروابط القانونية والباقات"
+                className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 font-semibold text-emerald-900"
+              >
+                <Link href="/billing" className="hover:underline">
+                  الباقات ورصيد الدقائق
+                </Link>
+                <span aria-hidden="true" className="text-stone-300">•</span>
+                <Link href="/legal/terms" className="hover:underline">
+                  الشروط والأحكام
+                </Link>
+                <span aria-hidden="true" className="text-stone-300">•</span>
+                <Link href="/legal/privacy" className="hover:underline">
+                  سياسة الخصوصية
+                </Link>
+                <span aria-hidden="true" className="text-stone-300">•</span>
+                <Link href="/legal/refund" className="hover:underline">
+                  سياسة الإلغاء والاسترداد
+                </Link>
+              </nav>
+              <p className="mt-2.5 text-[11px] text-stone-500">
+                وسائل الدفع المدعومة: مدى (mada) • Apple Pay • STC Pay • Visa • Mastercard
               </p>
             </div>
           </footer>

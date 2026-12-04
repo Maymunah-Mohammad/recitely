@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import jwt from 'jsonwebtoken';
 import {
   buildGoalStepsFromCodes,
   completeSessionSchema,
@@ -541,12 +542,129 @@ sessionsRouter.post('/:id/complete', requireAuth, async (req, res) => {
       where: { userId: existing.teacherId },
       data: { totalSessions: { increment: 1 } },
     });
+
+    // Automatic Wallet Minute Deduction + Teacher Earning Credit (Free Trials are 0 cost!)
+    if (!existing.isFreeTrial && existing.durationMinutes > 0) {
+      const minutesToBill = existing.durationMinutes;
+      const [studentUser, teacherProf] = await Promise.all([
+        prisma.user.findUnique({ where: { id: existing.studentId } }),
+        prisma.teacherProfile.findUnique({ where: { userId: existing.teacherId } }),
+      ]);
+
+      if (studentUser) {
+        const deducted = Math.min(studentUser.minuteBalance, minutesToBill);
+        const nextBalance = Math.max(0, studentUser.minuteBalance - deducted);
+        if (deducted > 0) {
+          await prisma.$transaction([
+            prisma.user.update({
+              where: { id: studentUser.id },
+              data: { minuteBalance: nextBalance },
+            }),
+            prisma.session.update({
+              where: { id: existing.id },
+              data: { minutesBilled: deducted },
+            }),
+            prisma.minuteLedgerEntry.create({
+              data: {
+                userId: studentUser.id,
+                deltaMinutes: -deducted,
+                balanceAfter: nextBalance,
+                reason: 'SESSION_DEBIT',
+                referenceId: existing.id,
+                note: `خصم جلسة (${deducted} دقيقة)`,
+              },
+            }),
+          ]);
+        }
+      }
+
+      const ratePerMin = teacherProf?.ratePerMinuteHalala ?? 150;
+      const amountHalala = minutesToBill * ratePerMin;
+      await prisma.teacherEarning.upsert({
+        where: { sessionId: existing.id },
+        create: {
+          teacherId: existing.teacherId,
+          sessionId: existing.id,
+          minutesEarned: minutesToBill,
+          amountHalala,
+          currency: 'SAR',
+          status: 'PENDING',
+        },
+        update: {},
+      });
+    }
   }
 
   const dto = serializeSession(session);
   emitSessionUpdated(dto);
   await syncTeacherBusyBroadcast(existing.teacherId);
   return res.json({ session: dto });
+});
+
+// Production LiveKit Cloud Media Token (with graceful WebRTC P2P fallback when keys aren't set)
+sessionsRouter.post('/:id/media-token', requireAuth, async (req, res) => {
+  const existing = await prisma.session.findUnique({
+    where: { id: req.params.id },
+    include: {
+      student: { select: { id: true, name: true } },
+      teacher: { select: { id: true, name: true } },
+    },
+  });
+  if (!existing) return res.status(404).json({ error: 'Session not found' });
+
+  const userId = req.auth!.userId;
+  if (existing.studentId !== userId && existing.teacherId !== userId) {
+    return res.status(403).json({ error: 'Not authorized for this session' });
+  }
+
+  const livekitUrl = process.env.LIVEKIT_URL;
+  const apiKey = process.env.LIVEKIT_API_KEY;
+  const apiSecret = process.env.LIVEKIT_API_SECRET;
+
+  if (!livekitUrl || !apiKey || !apiSecret) {
+    return res.json({
+      provider: 'webrtc-p2p',
+      recordingReady: false,
+    });
+  }
+
+  const participantName =
+    userId === existing.teacherId ? existing.teacher.name : existing.student.name;
+  const roomName = `recitly-session-${existing.id}`;
+
+  // Standards-compliant LiveKit Access Token (JWT HS256)
+  const token = jwt.sign(
+    {
+      name: participantName,
+      video: {
+        roomJoin: true,
+        room: roomName,
+        canPublish: true,
+        canSubscribe: true,
+        canPublishData: true,
+      },
+      metadata: JSON.stringify({
+        role: userId === existing.teacherId ? 'TEACHER' : 'STUDENT',
+        sessionId: existing.id,
+        qaAudioRecordingReady: true,
+      }),
+    },
+    apiSecret,
+    {
+      algorithm: 'HS256',
+      issuer: apiKey,
+      subject: userId,
+      expiresIn: '2h',
+    },
+  );
+
+  return res.json({
+    provider: 'livekit',
+    url: livekitUrl,
+    token,
+    roomName,
+    recordingReady: true,
+  });
 });
 
 sessionsRouter.patch('/:id/goals', requireAuth, async (req, res) => {

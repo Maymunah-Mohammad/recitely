@@ -14,6 +14,7 @@ import {
   Radio,
   ShieldCheck,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { t } from '@recitly/shared';
@@ -162,6 +163,22 @@ export function Navbar() {
                 {t(locale, 'mySessions')}
               </Link>
             )}
+            <Link
+              href="/billing"
+              aria-current={isActive('/billing') ? 'page' : undefined}
+              className={navLinkClass('/billing')}
+            >
+              <Wallet aria-hidden="true" className="h-4 w-4" />
+              <span>
+                {user && user.role === 'STUDENT'
+                  ? locale === 'ar'
+                    ? `الباقات (${user.minuteBalance ?? 0} د)`
+                    : `Plans (${user.minuteBalance ?? 0}m)`
+                  : locale === 'ar'
+                    ? 'الباقات'
+                    : 'Plans'}
+              </span>
+            </Link>
             {user?.role === 'TEACHER' && (
               <Link
                 href="/teacher"

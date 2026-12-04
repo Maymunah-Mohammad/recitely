@@ -198,6 +198,7 @@ export interface TeacherProfileDTO {
   hasIjazah: boolean;
   ijazahDetails: string | null;
   ijazahCertName?: string | null;
+  ijazahRiwayat: RiwayahCode[];
   riwayat: RiwayahCode[];
   specialties: SpecialtyCode[];
   spokenLanguages: LanguageCode[];
@@ -209,6 +210,7 @@ export interface TeacherProfileDTO {
   ratingAvg: number;
   reviewCount: number;
   totalSessions: number;
+  ratePerMinuteHalala?: number;
   bookingNoticeValue: number;
   bookingNoticeUnit: BookingNoticeUnit;
   availabilitySlots?: AvailabilitySlotDTO[];
@@ -222,8 +224,12 @@ export interface UserDTO {
   gender: Gender;
   preferredLocale: Locale;
   spokenLanguages: LanguageCode[];
-  authProvider?: 'LOCAL' | 'GOOGLE' | 'APPLE';
+  authProvider?: 'LOCAL' | 'GOOGLE' | 'APPLE' | 'HUAWEI';
   onboardingCompleted?: boolean;
+  emailVerified?: boolean;
+  minuteBalance?: number;
+  activePlanCode?: string | null;
+  planRenewsAt?: string | null;
   freeTrialsRemaining?: number;
   freeTrialTeacherIds?: string[];
   avatarUrl: string | null;
@@ -470,6 +476,96 @@ export interface StudentMushafMapDTO {
   surahs: SurahMasteryItemDTO[];
 }
 
+export type PaymentGateway = 'MOYASAR' | 'STRIPE' | 'SANDBOX';
+export type BillingPlanType = 'SUBSCRIPTION' | 'TOPUP';
+
+export interface BillingPlanDTO {
+  code: string;
+  type: BillingPlanType;
+  minutes: number;
+  priceSarHalala: number;
+  priceUsdCents: number;
+  nameAr: string;
+  nameEn: string;
+  descAr: string;
+  descEn: string;
+  badgeAr: string | null;
+  badgeEn: string | null;
+}
+
+export interface PaymentTransactionDTO {
+  id: string;
+  gateway: PaymentGateway;
+  planCode: string;
+  planType: BillingPlanType;
+  minutesGranted: number;
+  amountMinor: number;
+  currency: 'SAR' | 'USD';
+  status: 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED';
+  externalId: string | null;
+  checkoutUrl: string | null;
+  paidAt: string | null;
+  createdAt: string;
+}
+
+export interface MinuteLedgerEntryDTO {
+  id: string;
+  deltaMinutes: number;
+  balanceAfter: number;
+  reason: string;
+  referenceId: string | null;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface StudentWalletDTO {
+  minuteBalance: number;
+  activePlanCode: string | null;
+  planRenewsAt: string | null;
+  freeTrialsRemaining: number;
+  gateways: {
+    moyasar: boolean;
+    stripe: boolean;
+    sandbox: boolean;
+  };
+  plans: BillingPlanDTO[];
+  transactions: PaymentTransactionDTO[];
+  ledger: MinuteLedgerEntryDTO[];
+}
+
+export interface TeacherEarningItemDTO {
+  id: string;
+  teacherId: string;
+  teacherName?: string;
+  sessionId: string;
+  surahNumber?: number;
+  studentName?: string;
+  minutesEarned: number;
+  amountHalala: number;
+  currency: 'SAR';
+  status: 'PENDING' | 'PAID';
+  paidAt: string | null;
+  payoutRef: string | null;
+  createdAt: string;
+}
+
+export interface TeacherEarningsSummaryDTO {
+  ratePerMinuteHalala: number;
+  totalMinutesEarned: number;
+  pendingAmountHalala: number;
+  paidAmountHalala: number;
+  totalAmountHalala: number;
+  earnings: TeacherEarningItemDTO[];
+}
+
+export interface MediaTokenResponseDTO {
+  provider: 'livekit' | 'webrtc-p2p';
+  url?: string;
+  token?: string;
+  roomName?: string;
+  recordingReady?: boolean;
+}
+
 export interface AdminOverviewDTO {
   stats: {
     totalTeachers: number;
@@ -495,5 +591,14 @@ export interface AdminOverviewDTO {
     reports: SessionReportDTO[];
     alerts: AdminQualityAlertDTO[];
     teacherScorecards: AdminTeacherQualityDTO[];
+  };
+  billing?: {
+    totalRevenueSarHalala: number;
+    totalRevenueUsdCents: number;
+    paidTransactionsCount: number;
+    pendingPayoutsHalala: number;
+    paidPayoutsHalala: number;
+    recentTransactions: Array<PaymentTransactionDTO & { userName?: string; userEmail?: string }>;
+    teacherEarnings: TeacherEarningItemDTO[];
   };
 }

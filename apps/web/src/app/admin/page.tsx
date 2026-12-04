@@ -28,6 +28,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  formatMoney,
   getLanguageLabel,
   getNoteCategoryMeta,
   getQualityAlertMeta,
@@ -43,7 +44,7 @@ import {
 } from '@recitly/shared';
 import { useApp } from '@/lib/context';
 
-type AdminTab = 'quality' | 'teachers' | 'students' | 'sessions' | 'languages';
+type AdminTab = 'quality' | 'billing' | 'teachers' | 'students' | 'sessions' | 'languages';
 
 export default function AdminDashboardPage() {
   const { locale, user, loadingAuth, api, announce } = useApp();
@@ -447,6 +448,7 @@ export default function AdminDashboardPage() {
           {(
             [
               { id: 'quality', ar: 'ضبط الجودة', en: 'Quality QA' },
+              { id: 'billing', ar: 'المالية والمستحقات', en: 'Billing & Payouts' },
               { id: 'teachers', ar: 'المعلمون', en: 'Teachers' },
               { id: 'students', ar: 'الطلاب', en: 'Students' },
               { id: 'sessions', ar: 'الجلسات', en: 'Sessions' },
@@ -505,6 +507,164 @@ export default function AdminDashboardPage() {
         </div>
       ) : overview ? (
         <div className="mt-5">
+          {/* BILLING & TEACHER PAYOUTS TAB */}
+          {activeTab === 'billing' && overview.billing && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-2xl border border-emerald-800/20 bg-emerald-50/70 p-4">
+                  <p className="text-[11px] font-bold text-emerald-900">
+                    {locale === 'ar' ? 'إيرادات ر.س (مُيسّر / محلي)' : 'SAR Revenue (Moyasar)'}
+                  </p>
+                  <p className="mt-1 text-xl font-extrabold text-emerald-950">
+                    {formatMoney(overview.billing.totalRevenueSarHalala, 'SAR', locale)}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-parchment-300 bg-white p-4">
+                  <p className="text-[11px] font-bold text-stone-600">
+                    {locale === 'ar' ? 'إيرادات USD (Stripe)' : 'USD Revenue (Stripe)'}
+                  </p>
+                  <p className="mt-1 text-xl font-extrabold text-emerald-950">
+                    {formatMoney(overview.billing.totalRevenueUsdCents, 'USD', locale)}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-amber-300 bg-amber-50/80 p-4">
+                  <p className="text-[11px] font-bold text-amber-900">
+                    {locale === 'ar' ? 'مستحقات معلمين بانتظار الصرف' : 'Pending Teacher Payouts'}
+                  </p>
+                  <p className="mt-1 text-xl font-extrabold text-amber-950">
+                    {formatMoney(overview.billing.pendingPayoutsHalala, 'SAR', locale)}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-parchment-300 bg-white p-4">
+                  <p className="text-[11px] font-bold text-stone-600">
+                    {locale === 'ar' ? 'مستحقات تم صرفها' : 'Paid Teacher Payouts'}
+                  </p>
+                  <p className="mt-1 text-xl font-extrabold text-emerald-800">
+                    {formatMoney(overview.billing.paidPayoutsHalala, 'SAR', locale)}
+                  </p>
+                </div>
+              </div>
+
+              {/* Teacher Payouts Management */}
+              <div className="rounded-2xl border border-parchment-300 bg-white p-5 shadow-xs">
+                <h3 className="text-sm font-extrabold text-emerald-950">
+                  {locale === 'ar' ? 'مستحقات المعلمين حسب الجلسات المكتملة' : 'Teacher Earnings & Payouts'}
+                </h3>
+                {overview.billing.teacherEarnings.length === 0 ? (
+                  <p className="mt-3 text-xs text-stone-500">
+                    {locale === 'ar' ? 'لا توجد مستحقات مسجلة بعد.' : 'No teacher earnings recorded yet.'}
+                  </p>
+                ) : (
+                  <div className="mt-3 space-y-2">
+                    {overview.billing.teacherEarnings.map((e) => (
+                      <div
+                        key={e.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-parchment-200 bg-parchment-50/60 px-4 py-3 text-xs"
+                      >
+                        <div>
+                          <p className="font-bold text-emerald-950">
+                            {e.teacherName || e.teacherId} • {e.minutesEarned}{' '}
+                            {locale === 'ar' ? 'دقيقة' : 'min'}
+                          </p>
+                          <p className="text-[11px] text-stone-600">
+                            {e.studentName ? `${locale === 'ar' ? 'الطالب:' : 'Student:'} ${e.studentName} • ` : ''}
+                            {new Date(e.createdAt).toLocaleDateString(
+                              locale === 'ar' ? 'ar-SA' : 'en-US',
+                              { dateStyle: 'medium' },
+                            )}
+                            {e.payoutRef ? ` • #${e.payoutRef}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="text-sm font-extrabold text-emerald-950">
+                            {formatMoney(e.amountHalala, 'SAR', locale)}
+                          </span>
+                          {e.status === 'PAID' ? (
+                            <span className="rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-bold text-emerald-900">
+                              ✓ {locale === 'ar' ? 'تم الصرف' : 'Paid'}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busyId === e.id}
+                              onClick={async () => {
+                                setBusyId(e.id);
+                                try {
+                                  await api.adminMarkEarningPaid(e.id);
+                                  announce(
+                                    locale === 'ar'
+                                      ? 'تم توثيق صرف المستحق للمعلم'
+                                      : 'Teacher payout marked as paid',
+                                    'polite',
+                                  );
+                                  await loadOverview();
+                                } finally {
+                                  setBusyId(null);
+                                }
+                              }}
+                              className="min-h-[36px] rounded-xl bg-emerald-800 px-3.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-900 disabled:opacity-50"
+                            >
+                              {locale === 'ar' ? 'تأكيد الصرف' : 'Mark Paid'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Recent Student Payment Transactions */}
+              <div className="rounded-2xl border border-parchment-300 bg-white p-5 shadow-xs">
+                <h3 className="text-sm font-extrabold text-emerald-950">
+                  {locale === 'ar' ? 'آخر عمليات الدفع وشحن الباقات' : 'Recent Student Payments'}
+                </h3>
+                {overview.billing.recentTransactions.length === 0 ? (
+                  <p className="mt-3 text-xs text-stone-500">
+                    {locale === 'ar' ? 'لا توجد مدفوعات بعد.' : 'No payment transactions yet.'}
+                  </p>
+                ) : (
+                  <div className="mt-3 space-y-2">
+                    {overview.billing.recentTransactions.map((tx) => (
+                      <div
+                        key={tx.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-parchment-200 bg-parchment-50/60 px-4 py-2.5 text-xs"
+                      >
+                        <div>
+                          <p className="font-bold text-emerald-950">
+                            {tx.userName || tx.userEmail} — {tx.minutesGranted}{' '}
+                            {locale === 'ar' ? 'دقيقة' : 'min'} ({tx.gateway})
+                          </p>
+                          <p className="text-[11px] text-stone-500">
+                            {tx.planCode} •{' '}
+                            {new Date(tx.createdAt).toLocaleString(
+                              locale === 'ar' ? 'ar-SA' : 'en-US',
+                              { dateStyle: 'medium', timeStyle: 'short' },
+                            )}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-extrabold text-emerald-950">
+                            {formatMoney(tx.amountMinor, tx.currency, locale)}
+                          </span>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                              tx.status === 'PAID'
+                                ? 'bg-emerald-100 text-emerald-900'
+                                : 'bg-amber-100 text-amber-900'
+                            }`}
+                          >
+                            {tx.status}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* LEVEL-1 QUALITY ASSURANCE TAB */}
           {activeTab === 'quality' && (
             <div className="space-y-6">

@@ -20,9 +20,14 @@ export default function ProfileScreen() {
   const [password, setPassword] = useState('');
   const [serverDraft, setServerDraft] = useState(apiUrl);
   const [myLangs, setMyLangs] = useState<LanguageCode[]>(['ar']);
-  const [providers, setProviders] = useState<{ google: boolean; apple: boolean }>({
+  const [providers, setProviders] = useState<{
+    google: boolean;
+    apple: boolean;
+    huawei: boolean;
+  }>({
     google: true,
     apple: false,
+    huawei: false,
   });
   const [busy, setBusy] = useState(false);
 
@@ -61,7 +66,7 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleSocialLogin = async (provider: 'google' | 'apple') => {
+  const handleSocialLogin = async (provider: 'google' | 'apple' | 'huawei') => {
     try {
       const providers = await api.getAuthProviders();
       if (provider === 'apple' && !providers.apple) {
@@ -70,6 +75,15 @@ export default function ProfileScreen() {
           locale === 'ar'
             ? 'زر الدخول بحساب Apple جاهز — سيتم تفعيله فور إضافة مفاتيح Apple Developer.'
             : 'Sign in with Apple is ready and waiting for Apple Developer keys.',
+        );
+        return;
+      }
+      if (provider === 'huawei' && !providers.huawei) {
+        Alert.alert(
+          locale === 'ar' ? 'الدخول بحساب Huawei' : 'Sign in with Huawei ID',
+          locale === 'ar'
+            ? 'الدخول بحساب Huawei (Account Kit) جاهز — أضف HUAWEI_CLIENT_ID و HUAWEI_CLIENT_SECRET من AppGallery Connect لتفعيله.'
+            : 'Huawei ID login is ready — add HUAWEI_CLIENT_ID and HUAWEI_CLIENT_SECRET from AppGallery Connect.',
         );
         return;
       }
@@ -83,7 +97,9 @@ export default function ProfileScreen() {
         return;
       }
       const cleanBase = apiUrl.replace(/\/+$/, '');
-      await Linking.openURL(`${cleanBase}/api/auth/${provider}`);
+      const mobileParam =
+        provider === 'huawei' ? `?mobileRedirect=${encodeURIComponent('recitly://auth')}` : '';
+      await Linking.openURL(`${cleanBase}/api/auth/${provider}${mobileParam}`);
     } catch (err) {
       Alert.alert(
         locale === 'ar' ? 'تعذّر فتح رابط الدخول' : 'Unable to start sign-in',
@@ -157,6 +173,18 @@ export default function ProfileScreen() {
           >
             <Text style={styles.googleBtnText}>
               G  {locale === 'ar' ? 'المتابعة بحساب Google' : 'Continue with Google'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.huaweiBtn}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel={locale === 'ar' ? 'المتابعة بحساب Huawei' : 'Continue with Huawei ID'}
+            onPress={() => handleSocialLogin('huawei')}
+          >
+            <Text style={styles.huaweiBtnText}>
+              HUAWEI  {locale === 'ar' ? 'المتابعة بحساب Huawei' : 'Continue with Huawei ID'}
             </Text>
           </TouchableOpacity>
 
@@ -354,6 +382,15 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   appleBtnText: { color: '#FFF', fontWeight: '700', fontSize: 14 },
+  huaweiBtn: {
+    minHeight: 48,
+    backgroundColor: '#CE0E2D',
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  huaweiBtnText: { color: '#FFF', fontWeight: '800', fontSize: 14 },
   dividerText: {
     textAlign: 'center',
     fontSize: 12,

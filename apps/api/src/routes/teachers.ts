@@ -152,6 +152,38 @@ teachersRouter.patch('/me/profile', requireAuth, requireTeacher, async (req, res
   }
 
   const d = parsed.data;
+  const existingProfile = await prisma.teacherProfile.findUnique({
+    where: { userId: req.auth!.userId },
+  });
+  if (!existingProfile) {
+    return res.status(404).json({ error: 'Teacher profile not found' });
+  }
+
+  const nextHasIjazah = d.hasIjazah ?? existingProfile.hasIjazah;
+  if (!nextHasIjazah && d.specialties?.includes('IJAZAH')) {
+    return res.status(400).json({
+      error: 'خدمة «شهادة الإجازة» متاحة فقط للمعلم المجاز',
+    });
+  }
+
+  const nextIjazahRiwayat = nextHasIjazah
+    ? d.ijazahRiwayat ?? JSON.parse(existingProfile.ijazahRiwayatJson || '[]')
+    : [];
+
+  // Combine certified Riwayat + taught Riwayat cleanly so `riwayat` always includes all Riwayat the teacher can teach
+  const baseRiwayat = d.riwayat ?? JSON.parse(existingProfile.riwayatJson || '["HAFS"]');
+  const mergedRiwayat = Array.from(new Set([...nextIjazahRiwayat, ...baseRiwayat]));
+
+  let nextSpecialties = d.specialties;
+  if (!nextHasIjazah) {
+    const curSpecs =
+      nextSpecialties ?? JSON.parse(existingProfile.specialtiesJson || '["TILAWAH_CORRECTION"]');
+    nextSpecialties = curSpecs.filter((s: string) => s !== 'IJAZAH');
+    if (nextSpecialties && nextSpecialties.length === 0) {
+      nextSpecialties = ['TILAWAH_CORRECTION'];
+    }
+  }
+
   await prisma.teacherProfile.update({
     where: { userId: req.auth!.userId },
     data: {
@@ -163,8 +195,11 @@ teachersRouter.patch('/me/profile', requireAuth, requireTeacher, async (req, res
       ...(d.yearsExperience !== undefined ? { yearsExperience: d.yearsExperience } : {}),
       ...(d.hasIjazah !== undefined ? { hasIjazah: d.hasIjazah } : {}),
       ...(d.ijazahDetails !== undefined ? { ijazahDetails: d.ijazahDetails } : {}),
-      ...(d.riwayat ? { riwayatJson: JSON.stringify(d.riwayat) } : {}),
-      ...(d.specialties ? { specialtiesJson: JSON.stringify(d.specialties) } : {}),
+      ...(d.ijazahCertName !== undefined ? { ijazahCertName: d.ijazahCertName } : {}),
+      ...(d.ijazahCertData !== undefined ? { ijazahCertData: d.ijazahCertData } : {}),
+      ijazahRiwayatJson: JSON.stringify(nextIjazahRiwayat),
+      ...(d.riwayat || d.ijazahRiwayat ? { riwayatJson: JSON.stringify(mergedRiwayat) } : {}),
+      ...(nextSpecialties ? { specialtiesJson: JSON.stringify(nextSpecialties) } : {}),
       ...(d.spokenLanguages ? { spokenLanguagesJson: JSON.stringify(d.spokenLanguages) } : {}),
       ...(d.acceptsFreeTrial !== undefined ? { acceptsFreeTrial: d.acceptsFreeTrial } : {}),
       ...(d.bookingNoticeValue !== undefined ? { bookingNoticeValue: d.bookingNoticeValue } : {}),
