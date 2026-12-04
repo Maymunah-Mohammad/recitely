@@ -20,6 +20,7 @@ import {
   NOTE_CATEGORIES,
   REPORT_REASONS_LIST,
   shouldHideMushafForSteps,
+  TAJWEED_RULES_LIST,
   t,
   type AyahItem,
   type MushafSyncState,
@@ -28,6 +29,7 @@ import {
   type SessionDTO,
   type SessionGoalStepDTO,
   type SessionNoteDTO,
+  type TajweedRuleCode,
 } from '@recitly/shared';
 import { useMobileApp } from '@/context';
 import { Colors } from '@/theme';
@@ -57,6 +59,9 @@ export default function MobileSessionRoomScreen() {
   const [showReportBox, setShowReportBox] = useState(false);
   const [reportReason, setReportReason] = useState<ReportReason>('AUDIO_TECH_ISSUE');
   const [reportDetails, setReportDetails] = useState('');
+  const [tajweedCounts, setTajweedCounts] = useState<Partial<Record<TajweedRuleCode, number>>>({});
+  const [teacherSummary, setTeacherSummary] = useState('');
+  const [nextHomework, setNextHomework] = useState('');
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 30_000);
@@ -241,9 +246,33 @@ export default function MobileSessionRoomScreen() {
     setRevealedAyahs([]);
   };
 
+  const toggleTajweedRule = (code: TajweedRuleCode, delta = 1) => {
+    setTajweedCounts((prev) => {
+      const current = prev[code] ?? 0;
+      const next = current + delta;
+      const copy = { ...prev };
+      if (next <= 0) {
+        delete copy[code];
+      } else {
+        copy[code] = Math.min(20, next);
+      }
+      return copy;
+    });
+  };
+
   const endSession = async () => {
     if (!session) return;
-    await api.completeSession(session.id, { surahNumber, ayahFrom: 1, ayahTo: activeAyah });
+    const tajweedErrors = (Object.entries(tajweedCounts) as Array<[TajweedRuleCode, number]>)
+      .filter(([, count]) => count > 0)
+      .map(([ruleCode, count]) => ({ ruleCode, count }));
+    await api.completeSession(session.id, {
+      surahNumber,
+      ayahFrom: session.ayahFrom || 1,
+      ayahTo: activeAyah,
+      teacherSummary: teacherSummary.trim() || undefined,
+      nextHomework: nextHomework.trim() || undefined,
+      tajweedErrors,
+    });
     router.back();
   };
 
@@ -795,6 +824,94 @@ export default function MobileSessionRoomScreen() {
         })}
       </View>
 
+      {/* Live In-Session Teacher Evaluation Card (Always in front of the teacher during recitation) */}
+      {isTeacher && (
+        <View style={styles.liveCard}>
+          <View style={styles.noteHeaderRow}>
+            <Text style={styles.sectionTitle}>
+              {locale === 'ar'
+                ? '⚡ بطاقة الجلسة المباشرة (أثناء التلاوة)'
+                : '⚡ Live Session Card (While Listening)'}
+            </Text>
+          </View>
+          <Text style={{ fontSize: 11, color: Colors.textSecondary }}>
+            {locale === 'ar'
+              ? 'اضغط على أي حكم تجويد لإضافته فوراً (+1) لتحديث خريطة الطالب تلقائياً عند الإنهاء.'
+              : 'Tap any Tajweed rule (+1) to auto-update the student’s Personal Tajweed Map on completion.'}
+          </Text>
+          <View style={styles.catRow}>
+            {TAJWEED_RULES_LIST.map((rule) => {
+              const count = tajweedCounts[rule.code] ?? 0;
+              const active = count > 0;
+              return (
+                <View
+                  key={rule.code}
+                  style={[
+                    styles.tajweedPillWrap,
+                    active ? styles.tajweedPillActive : styles.tajweedPillIdle,
+                  ]}
+                >
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    onPress={() => toggleTajweedRule(rule.code, 1)}
+                    style={{ paddingHorizontal: 10, paddingVertical: 6 }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        fontWeight: '700',
+                        color: active ? '#FFF' : Colors.emeraldDark,
+                      }}
+                    >
+                      {rule[locale]}
+                      {active ? ` (${count})` : ''}
+                    </Text>
+                  </TouchableOpacity>
+                  {active && (
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      onPress={() => toggleTajweedRule(rule.code, -1)}
+                      style={styles.tajweedMinusBtn}
+                    >
+                      <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>−</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+          <TextInput
+            value={teacherSummary}
+            onChangeText={setTeacherSummary}
+            placeholder={
+              locale === 'ar'
+                ? 'ملخص سريع للتلاوة (اختياري)...'
+                : 'Quick recitation summary (optional)...'
+            }
+            style={styles.input}
+          />
+          <TextInput
+            value={nextHomework}
+            onChangeText={setNextHomework}
+            placeholder={
+              locale === 'ar'
+                ? 'الواجب القادم (اختياري)...'
+                : 'Next homework (optional)...'
+            }
+            style={styles.input}
+          />
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={[styles.saveBtn, { paddingVertical: 10, alignItems: 'center' }]}
+            onPress={endSession}
+          >
+            <Text style={styles.ctrlText}>
+              {locale === 'ar' ? 'اعتماد البطاقة وإنهاء الجلسة' : 'Save Card & Complete Session'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {/* Role-specific Notes History Panel */}
       <View style={styles.notesCard}>
         <Text style={styles.sectionTitle}>
@@ -1072,6 +1189,34 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: Colors.emeraldDark,
+  },
+  liveCard: {
+    backgroundColor: Colors.emeraldSoft,
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: Colors.emerald,
+    gap: 10,
+  },
+  tajweedPillWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 99,
+    overflow: 'hidden',
+    borderWidth: 1,
+  },
+  tajweedPillActive: {
+    backgroundColor: Colors.emerald,
+    borderColor: Colors.emeraldDark,
+  },
+  tajweedPillIdle: {
+    backgroundColor: '#FFF',
+    borderColor: Colors.parchmentBorder,
+  },
+  tajweedMinusBtn: {
+    backgroundColor: Colors.emeraldDark,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
   },
   notesCard: {
     backgroundColor: '#FFF',

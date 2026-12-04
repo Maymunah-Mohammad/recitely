@@ -8,6 +8,8 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Eye,
   EyeOff,
@@ -29,6 +31,7 @@ import {
   Video,
   VideoOff,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   formatMinutesRemaining,
@@ -122,12 +125,50 @@ export default function SessionRoomPage() {
     hideAyahsRef.current = hideAyahsForStudent;
   }, [hideAyahsForStudent]);
 
-  // Teacher End Session Report Modal (10-Second Post-Session Card + Tajweed Map tags)
+  // Live Teacher Evaluation Card (visible during session + pre-fills End Session Modal)
   const [showEndModal, setShowEndModal] = useState(false);
+  const [showLiveCard, setShowLiveCard] = useState(true);
   const [ayahTo, setAyahTo] = useState<number>(7);
   const [teacherSummary, setTeacherSummary] = useState('');
   const [nextHomework, setNextHomework] = useState('');
   const [tajweedCounts, setTajweedCounts] = useState<Partial<Record<TajweedRuleCode, number>>>({});
+  const [draftHydrated, setDraftHydrated] = useState(false);
+
+  // Persist teacher's live in-session card draft in sessionStorage so refreshes never lose tallies
+  useEffect(() => {
+    if (!sessionId || typeof window === 'undefined') return;
+    try {
+      const raw = window.sessionStorage.getItem(`recitly_live_card_${sessionId}`);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          tajweedCounts?: Partial<Record<TajweedRuleCode, number>>;
+          teacherSummary?: string;
+          nextHomework?: string;
+        };
+        if (parsed.tajweedCounts && typeof parsed.tajweedCounts === 'object') {
+          setTajweedCounts(parsed.tajweedCounts);
+        }
+        if (typeof parsed.teacherSummary === 'string') setTeacherSummary(parsed.teacherSummary);
+        if (typeof parsed.nextHomework === 'string') setNextHomework(parsed.nextHomework);
+      }
+    } catch {
+      // ignore storage errors
+    } finally {
+      setDraftHydrated(true);
+    }
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (!draftHydrated || !sessionId || typeof window === 'undefined') return;
+    try {
+      window.sessionStorage.setItem(
+        `recitly_live_card_${sessionId}`,
+        JSON.stringify({ tajweedCounts, teacherSummary, nextHomework }),
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [draftHydrated, sessionId, tajweedCounts, teacherSummary, nextHomework]);
 
   // Student Leave & Rating Modal
   const [studentRating, setStudentRating] = useState<number>(5);
@@ -709,10 +750,10 @@ export default function SessionRoomPage() {
     }
   };
 
-  const toggleTajweedRule = (code: TajweedRuleCode, delta?: number) => {
+  const toggleTajweedRule = (code: TajweedRuleCode, delta = 1) => {
     setTajweedCounts((prev) => {
       const current = prev[code] ?? 0;
-      const next = delta !== undefined ? current + delta : current > 0 ? 0 : 1;
+      const next = current + delta;
       const copy = { ...prev };
       if (next <= 0) {
         delete copy[code];
@@ -737,6 +778,11 @@ export default function SessionRoomPage() {
       nextHomework: nextHomework.trim() || undefined,
       tajweedErrors,
     });
+    try {
+      window.sessionStorage.removeItem(`recitly_live_card_${session.id}`);
+    } catch {
+      // ignore storage errors
+    }
     setShowEndModal(false);
     router.push('/teacher');
   };
@@ -797,6 +843,9 @@ export default function SessionRoomPage() {
   const teacherHasIjazah = Boolean(session.teacher?.teacherProfile?.hasIjazah);
   const activeGoal = getActiveGoalStep(goalSteps);
   const sessionAccess = getSessionAccessState(session, nowMs);
+  const totalTajweedTracked = Object.values(tajweedCounts).reduce((sum, n) => sum + (n ?? 0), 0);
+  const hasLiveDraft =
+    totalTajweedTracked > 0 || teacherSummary.trim().length > 0 || nextHomework.trim().length > 0;
 
   // Room Time-Gating: Scheduled sessions are locked until 5 minutes before scheduledAt
   if (
@@ -1758,6 +1807,179 @@ export default function SessionRoomPage() {
             </div>
           )}
 
+          {/* Live In-Session Teacher Evaluation Card (Always in front of the teacher so nothing is forgotten) */}
+          {isTeacher && (
+            <section
+              aria-label={
+                locale === 'ar'
+                  ? 'بطاقة التقييم المباشر أثناء الجلسة'
+                  : 'Live In-Session Evaluation Card'
+              }
+              className="rounded-3xl border border-emerald-800/25 bg-gradient-to-br from-emerald-50/90 via-white to-parchment-50 p-4 shadow-sm"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-800 text-white">
+                    <Zap aria-hidden="true" className="h-3.5 w-3.5" />
+                  </span>
+                  <div>
+                    <h2 className="text-xs font-extrabold text-emerald-950">
+                      {locale === 'ar'
+                        ? 'بطاقة الجلسة المباشرة'
+                        : 'Live Session Card'}
+                    </h2>
+                    <p className="text-[10px] text-stone-600">
+                      {locale === 'ar'
+                        ? 'رصد فوري أثناء التلاوة — تُحفظ تلقائياً عند الإنهاء'
+                        : 'Tap live while listening — auto-fills end report'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {totalTajweedTracked > 0 && (
+                    <span className="rounded-full bg-emerald-800 px-2 py-0.5 text-[10px] font-extrabold text-white">
+                      {totalTajweedTracked}{' '}
+                      {locale === 'ar' ? 'مرصود' : 'logged'}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    aria-expanded={showLiveCard}
+                    onClick={() => setShowLiveCard((prev) => !prev)}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-parchment-300 bg-white text-emerald-900 hover:bg-parchment-100"
+                    title={
+                      showLiveCard
+                        ? locale === 'ar'
+                          ? 'طي البطاقة'
+                          : 'Collapse card'
+                        : locale === 'ar'
+                          ? 'فتح البطاقة'
+                          : 'Expand card'
+                    }
+                  >
+                    {showLiveCard ? (
+                      <ChevronUp aria-hidden="true" className="h-4 w-4" />
+                    ) : (
+                      <ChevronDown aria-hidden="true" className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {showLiveCard && (
+                <div className="mt-3 space-y-3">
+                  {/* Instant 1-Tap Tajweed Error Counter Pills */}
+                  <div>
+                    <p className="mb-1.5 text-[11px] font-bold text-emerald-900">
+                      {locale === 'ar'
+                        ? 'أحكام التجويد (نقرة واحدة = +1 خطأ):'
+                        : 'Tajweed Rules (1 tap = +1 error):'}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {TAJWEED_RULES_LIST.map((rule) => {
+                        const count = tajweedCounts[rule.code] ?? 0;
+                        const active = count > 0;
+                        return (
+                          <div
+                            key={rule.code}
+                            className={`inline-flex items-center overflow-hidden rounded-full border text-[11px] font-bold transition ${
+                              active
+                                ? 'border-emerald-800 bg-emerald-800 text-white shadow-xs'
+                                : 'border-parchment-300 bg-white text-emerald-950 hover:border-emerald-700 hover:bg-emerald-50/60'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => toggleTajweedRule(rule.code, 1)}
+                              title={
+                                locale === 'ar'
+                                  ? `إضافة ملاحظة في ${rule.ar}`
+                                  : `Log ${rule.en} mistake`
+                              }
+                              className="min-h-[32px] px-2.5 py-1"
+                            >
+                              {rule[locale]}
+                              {active ? ` (${count})` : ''}
+                            </button>
+                            {active && (
+                              <button
+                                type="button"
+                                aria-label={
+                                  locale === 'ar'
+                                    ? `إنقاص ${rule.ar}`
+                                    : `Decrease ${rule.en}`
+                                }
+                                onClick={() => toggleTajweedRule(rule.code, -1)}
+                                className="flex min-h-[32px] items-center justify-center border-s border-white/25 bg-emerald-900 px-2 text-xs font-extrabold hover:bg-emerald-950"
+                              >
+                                −
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Quick Live Summary & Homework Draft Inputs */}
+                  <div className="grid grid-cols-1 gap-2 border-t border-emerald-800/10 pt-2.5">
+                    <div>
+                      <label
+                        htmlFor="live-teacher-summary"
+                        className="mb-1 block text-[10px] font-bold text-stone-600"
+                      >
+                        {locale === 'ar' ? 'ملخص سريع للتلاوة (اختياري)' : 'Quick Recitation Summary (Optional)'}
+                      </label>
+                      <input
+                        id="live-teacher-summary"
+                        value={teacherSummary}
+                        onChange={(e) => setTeacherSummary(e.target.value)}
+                        placeholder={
+                          locale === 'ar'
+                            ? 'مثال: أداء ممتاز في الحفظ مع التركيز على الغنة...'
+                            : 'e.g., Great memorization, focus on Ghunnah...'
+                        }
+                        className="min-h-[38px] w-full rounded-xl border border-parchment-300 bg-white px-3 py-1.5 text-xs text-emerald-950 focus:border-emerald-700"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="live-next-homework"
+                        className="mb-1 block text-[10px] font-bold text-stone-600"
+                      >
+                        {locale === 'ar' ? 'الواجب القادم (اختياري)' : 'Next Homework (Optional)'}
+                      </label>
+                      <input
+                        id="live-next-homework"
+                        value={nextHomework}
+                        onChange={(e) => setNextHomework(e.target.value)}
+                        placeholder={
+                          locale === 'ar'
+                            ? 'مثال: مراجعة سورة الأعلى وتطبيق المد اللازم'
+                            : 'e.g., Review Al-Ala and practice Madd Lazim'
+                        }
+                        className="min-h-[38px] w-full rounded-xl border border-parchment-300 bg-white px-3 py-1.5 text-xs text-emerald-950 focus:border-emerald-700"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Quick Confirm & End Session Shortcut */}
+                  <button
+                    type="button"
+                    onClick={() => setShowEndModal(true)}
+                    className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-900"
+                  >
+                    <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
+                    {locale === 'ar'
+                      ? 'اعتماد البطاقة وإنهاء الجلسة'
+                      : 'Review Card & Complete Session'}
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
+
           {/* Notes & Chat Tabs */}
           <div className="rounded-3xl border border-parchment-300 bg-white p-4 shadow-sm">
             <div
@@ -2019,15 +2241,24 @@ export default function SessionRoomPage() {
               <div className="mt-4 space-y-3.5">
                 {/* 10-Second Post-Session Tajweed Rule Tagger (auto-generates Student's Personal Tajweed Error Map) */}
                 <div className="rounded-2xl border border-emerald-800/20 bg-emerald-50/60 p-3.5">
-                  <p className="text-xs font-bold text-emerald-950">
-                    {locale === 'ar'
-                      ? '⚡ بطاقة ما بعد الجلسة السريعة (10 ثوانٍ) — أحكام التجويد التي تحتاج تدريباً'
-                      : '⚡ 10-Second Post-Session Card — Tajweed Rules to Practice'}
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-emerald-950">
+                      {locale === 'ar'
+                        ? '⚡ بطاقة ما بعد الجلسة — أحكام التجويد التي تحتاج تدريباً'
+                        : '⚡ Post-Session Card — Tajweed Rules to Practice'}
+                    </p>
+                    {hasLiveDraft && (
+                      <span className="rounded-full bg-emerald-800/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-900">
+                        {locale === 'ar'
+                          ? '✓ منقول تلقائياً من بطاقة الجلسة'
+                          : '✓ Auto-filled from live card'}
+                      </span>
+                    )}
+                  </div>
                   <p className="mt-0.5 text-[11px] text-stone-600">
                     {locale === 'ar'
-                      ? 'اضغط على أي حكم أخطأ فيه الطالب لتُحدَّث خريطة أخطاء التجويد الشخصية في حسابه تلقائياً.'
-                      : 'Tap any rule the student struggled with to auto-update their Personal Tajweed Error Map.'}
+                      ? 'راجع أو عدّل ما رصدته أثناء الجلسة لتُحدَّث خريطة أخطاء التجويد الشخصية للطالب تلقائياً.'
+                      : 'Review or adjust what you logged live to auto-update the student’s Personal Tajweed Error Map.'}
                   </p>
                   <div className="mt-2.5 flex flex-wrap gap-1.5">
                     {TAJWEED_RULES_LIST.map((rule) => {
@@ -2045,7 +2276,7 @@ export default function SessionRoomPage() {
                           <button
                             type="button"
                             aria-pressed={active}
-                            onClick={() => toggleTajweedRule(rule.code)}
+                            onClick={() => toggleTajweedRule(rule.code, 1)}
                             className="min-h-[34px] px-3 py-1"
                           >
                             {rule[locale]}
