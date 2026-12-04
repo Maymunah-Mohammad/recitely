@@ -515,6 +515,11 @@ export default function DashboardPage() {
                         <span className="inline-flex items-center gap-1 rounded-full bg-parchment-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
                           {s.mode === 'VIDEO' ? <Video aria-hidden="true" className="h-3 w-3" /> : <Mic aria-hidden="true" className="h-3 w-3" />}
                           {s.durationMinutes} {t(locale, 'minutes')}
+                          {s.isFreeTrial && (
+                            <span className="ms-1 rounded-full bg-emerald-800 px-2 py-0.5 text-[10px] font-bold text-white">
+                              {locale === 'ar' ? 'تجربة مجانية' : 'Free Trial'}
+                            </span>
+                          )}
                         </span>
                       </div>
                       <p className="mt-3 text-xs font-semibold text-emerald-800">

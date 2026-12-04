@@ -146,6 +146,7 @@ export interface TeacherProfileDTO {
   spokenLanguages: LanguageCode[];
   isActivated?: boolean;
   isOnline: boolean;
+  acceptsFreeTrial?: boolean;
   isInActiveSession?: boolean;
   isVerified: boolean;
   ratingAvg: number;
@@ -166,6 +167,8 @@ export interface UserDTO {
   spokenLanguages: LanguageCode[];
   authProvider?: 'LOCAL' | 'GOOGLE' | 'APPLE';
   onboardingCompleted?: boolean;
+  freeTrialsRemaining?: number;
+  freeTrialTeacherIds?: string[];
   avatarUrl: string | null;
   teacherProfile?: TeacherProfileDTO | null;
 }
@@ -213,6 +216,7 @@ export interface SessionDTO {
   id: string;
   type: SessionType;
   mode: SessionMode;
+  isFreeTrial?: boolean;
   status: SessionStatus;
   studentId: string;
   teacherId: string;

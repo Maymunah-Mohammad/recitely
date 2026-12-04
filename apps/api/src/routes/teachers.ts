@@ -166,6 +166,7 @@ teachersRouter.patch('/me/profile', requireAuth, requireTeacher, async (req, res
       ...(d.riwayat ? { riwayatJson: JSON.stringify(d.riwayat) } : {}),
       ...(d.specialties ? { specialtiesJson: JSON.stringify(d.specialties) } : {}),
       ...(d.spokenLanguages ? { spokenLanguagesJson: JSON.stringify(d.spokenLanguages) } : {}),
+      ...(d.acceptsFreeTrial !== undefined ? { acceptsFreeTrial: d.acceptsFreeTrial } : {}),
       ...(d.bookingNoticeValue !== undefined ? { bookingNoticeValue: d.bookingNoticeValue } : {}),
       ...(d.bookingNoticeUnit !== undefined ? { bookingNoticeUnit: d.bookingNoticeUnit } : {}),
     },

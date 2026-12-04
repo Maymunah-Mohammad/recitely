@@ -932,6 +932,11 @@ export default function SessionRoomPage() {
               {session.ayahTo ? ` (${session.ayahFrom}–${session.ayahTo})` : ''} •{' '}
               {session.durationMinutes} {t(locale, 'minutes')} •{' '}
               {session.mode === 'AUDIO' ? t(locale, 'audioOnly') : t(locale, 'videoCall')}
+              {session.isFreeTrial
+                ? locale === 'ar'
+                  ? ' • 🎁 جلسة تجريبية مجانية'
+                  : ' • 🎁 Free Trial'
+                : ''}
             </p>
           </div>
         </div>

@@ -11,6 +11,7 @@ import {
   Clock,
   Eye,
   EyeOff,
+  Gift,
   Mic,
   PhoneCall,
   Sparkles,
@@ -22,11 +23,13 @@ import {
   formatBookingNotice,
   formatCalendarDay,
   formatTimeSlotLabel,
+  FREE_TRIAL_DURATION_MINUTES,
   generateTimeSlotsForDay,
   getBookingNoticeMinutes,
   getSurahMeta,
   getUpcomingDates,
   isTimeSlotEligible,
+  MAX_FREE_TRIALS_PER_STUDENT,
   SESSION_GOAL_PRESETS,
   SURAHS,
   t,
@@ -45,7 +48,7 @@ interface BookingModalProps {
 }
 
 export function BookingModal({ teacher, type, onClose }: BookingModalProps) {
-  const { locale, user, api, announce } = useApp();
+  const { locale, user, api, refreshUser, announce } = useApp();
   const router = useRouter();
   const closeBtnRef = React.useRef<HTMLButtonElement | null>(null);
 
@@ -63,6 +66,7 @@ export function BookingModal({ teacher, type, onClose }: BookingModalProps) {
   }, [teacher, onClose]);
 
   const [mode, setMode] = useState<SessionMode>('AUDIO');
+  const [isFreeTrial, setIsFreeTrial] = useState<boolean>(false);
   const [surahNumber, setSurahNumber] = useState<number>(1);
 
   // Recitation amount: Radio (Awjuh vs Ayahs: from -> to + full surah capsule)
@@ -170,6 +174,15 @@ export function BookingModal({ teacher, type, onClose }: BookingModalProps) {
 
   if (!teacher) return null;
 
+  const teacherAcceptsTrial = teacher.profile.acceptsFreeTrial !== false;
+  const freeTrialsRemaining = user?.freeTrialsRemaining ?? MAX_FREE_TRIALS_PER_STUDENT;
+  const alreadyTriedTeacher = Boolean(user?.freeTrialTeacherIds?.includes(teacher.id));
+  const canUseFreeTrial =
+    teacherAcceptsTrial && !alreadyTriedTeacher && freeTrialsRemaining > 0;
+  const effectiveDurationMinutes = isFreeTrial
+    ? FREE_TRIAL_DURATION_MINUTES
+    : autoDurationMinutes;
+
   const toggleGoal = (code: string) => {
     setSelectedGoals((prev) =>
       prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code],
@@ -247,7 +260,8 @@ export function BookingModal({ teacher, type, onClose }: BookingModalProps) {
         teacherId: teacher.id,
         type,
         mode,
-        durationMinutes: autoDurationMinutes,
+        isFreeTrial: isFreeTrial && canUseFreeTrial,
+        durationMinutes: effectiveDurationMinutes,
         surahNumber,
         ayahFrom: recitationUnit === 'AYAHS' ? safeAyahFrom : 1,
         ayahTo: recitationUnit === 'AYAHS' ? safeAyahTo : undefined,
@@ -255,6 +269,9 @@ export function BookingModal({ teacher, type, onClose }: BookingModalProps) {
         goalCodes: selectedGoals,
         scheduledAt: type === 'SCHEDULED' ? buildScheduledIso() : undefined,
       });
+      if (isFreeTrial && canUseFreeTrial) {
+        refreshUser().catch(() => {});
+      }
       onClose();
       announce(
         type === 'INSTANT'
@@ -262,8 +279,8 @@ export function BookingModal({ teacher, type, onClose }: BookingModalProps) {
             ? `جاري الاتصال بـ ${teacher.name}`
             : `Calling ${teacher.name}`
           : locale === 'ar'
-            ? `تم تأكيد الحجز مع ${teacher.name} لمدة ${autoDurationMinutes} دقيقة`
-            : `Session booked with ${teacher.name} for ${autoDurationMinutes} minutes`,
+            ? `تم تأكيد الحجز مع ${teacher.name} لمدة ${effectiveDurationMinutes} دقيقة`
+            : `Session booked with ${teacher.name} for ${effectiveDurationMinutes} minutes`,
         'polite',
       );
       if (type === 'INSTANT') {
@@ -324,6 +341,67 @@ export function BookingModal({ teacher, type, onClose }: BookingModalProps) {
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-5">
+          {/* 10-Minute Free Trial Option (Max 2 trials per student, 1 per teacher) */}
+          {teacherAcceptsTrial && (
+            <div
+              className={`rounded-2xl border p-3.5 transition ${
+                isFreeTrial
+                  ? 'border-emerald-700 bg-emerald-50 shadow-xs'
+                  : 'border-emerald-800/20 bg-white'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-start gap-2.5">
+                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
+                    <Gift aria-hidden="true" className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-emerald-950">
+                      {locale === 'ar'
+                        ? `جلسة تجريبية مجانية (${FREE_TRIAL_DURATION_MINUTES} دقائق)`
+                        : `Free Trial Lesson (${FREE_TRIAL_DURATION_MINUTES} minutes)`}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-stone-600">
+                      {alreadyTriedTeacher
+                        ? locale === 'ar'
+                          ? 'لقد استفدت من تجربتك المجانية مع هذا المعلم سابقاً.'
+                          : 'You already used your free trial with this teacher.'
+                        : freeTrialsRemaining === 0
+                          ? locale === 'ar'
+                            ? `استنفدت تجاربك المجانية (${MAX_FREE_TRIALS_PER_STUDENT}/${MAX_FREE_TRIALS_PER_STUDENT}).`
+                            : `You have used all ${MAX_FREE_TRIALS_PER_STUDENT} free trials.`
+                          : locale === 'ar'
+                            ? `تعارف وتلاوة سريعة مجاناً • متبقي لك ${freeTrialsRemaining} من ${MAX_FREE_TRIALS_PER_STUDENT} تجربة`
+                            : `Quick intro & recitation • ${freeTrialsRemaining} of ${MAX_FREE_TRIALS_PER_STUDENT} free trials left`}
+                    </p>
+                  </div>
+                </div>
+
+                {canUseFreeTrial && (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={isFreeTrial}
+                    onClick={() => setIsFreeTrial((v) => !v)}
+                    className={`min-h-[38px] shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+                      isFreeTrial
+                        ? 'bg-emerald-800 text-white shadow-sm'
+                        : 'border border-emerald-800 bg-white text-emerald-900 hover:bg-emerald-50'
+                    }`}
+                  >
+                    {isFreeTrial
+                      ? locale === 'ar'
+                        ? '✓ مفعّلة (مجانية)'
+                        : '✓ Free Trial On'
+                      : locale === 'ar'
+                        ? 'اجعلها تجريبية مجانية'
+                        : 'Use Free Trial'}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Audio vs Video privacy toggle */}
           <fieldset>
             <legend className="mb-1.5 block text-xs font-bold text-emerald-950">
@@ -705,13 +783,20 @@ export function BookingModal({ teacher, type, onClose }: BookingModalProps) {
                 <Sparkles aria-hidden="true" className="h-4 w-4 shrink-0 text-gold-600" />
                 <div>
                   <p className="text-xs font-bold text-emerald-950">
-                    {locale === 'ar' ? 'وقت الجلسة المقترح لك' : 'Suggested Session Time'}
+                    {isFreeTrial
+                      ? locale === 'ar'
+                        ? 'مدة الجلسة التجريبية المجانية'
+                        : 'Free Trial Session Duration'
+                      : locale === 'ar'
+                        ? 'وقت الجلسة المقترح لك'
+                        : 'Suggested Session Time'}
                   </p>
                   <p className="text-[11px] font-medium text-stone-700">{quantitySummaryText}</p>
                 </div>
               </div>
               <span className="shrink-0 rounded-full bg-emerald-800 px-3.5 py-1.5 text-sm font-extrabold text-white shadow-sm">
-                {autoDurationMinutes} {t(locale, 'minutes')}
+                {effectiveDurationMinutes} {t(locale, 'minutes')}
+                {isFreeTrial ? (locale === 'ar' ? ' • مجاناً' : ' • Free') : ''}
               </span>
             </div>
           </div>
@@ -908,8 +993,8 @@ export function BookingModal({ teacher, type, onClose }: BookingModalProps) {
               {submitting
                 ? '...'
                 : type === 'INSTANT'
-                  ? `${t(locale, 'callNow')} (${autoDurationMinutes} ${t(locale, 'minutes')})`
-                  : `${t(locale, 'confirmBooking')} (${autoDurationMinutes} ${t(locale, 'minutes')})`}
+                  ? `${t(locale, 'callNow')} (${effectiveDurationMinutes} ${t(locale, 'minutes')}${isFreeTrial ? (locale === 'ar' ? ' • مجاناً' : ' • Free') : ''})`
+                  : `${t(locale, 'confirmBooking')} (${effectiveDurationMinutes} ${t(locale, 'minutes')}${isFreeTrial ? (locale === 'ar' ? ' • مجاناً' : ' • Free') : ''})`}
             </button>
           </div>
         </form>

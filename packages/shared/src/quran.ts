@@ -122,6 +122,9 @@ export const NOTE_CATEGORIES: Array<{
   { code: 'GENERAL', ar: 'نصيحة عامة', en: 'Tip', color: '#0F5132', bg: '#DCFCE7' },
 ];
 
+export const FREE_TRIAL_DURATION_MINUTES = 10;
+export const MAX_FREE_TRIALS_PER_STUDENT = 2;
+
 export const DAYS_OF_WEEK: Array<{ day: number; ar: string; en: string }> = [
   { day: 0, ar: 'الأحد', en: 'Sunday' },
   { day: 1, ar: 'الاثنين', en: 'Monday' },

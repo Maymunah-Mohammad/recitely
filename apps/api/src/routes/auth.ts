@@ -8,7 +8,7 @@ import {
   registerSchema,
   updateUserLanguagesSchema,
 } from '@recitly/shared';
-import { getBusyTeacherIds, prisma, serializeUser } from '../db';
+import { getBusyTeacherIds, getUserFreeTrialState, prisma, serializeUser } from '../db';
 import { requireAuth, signAuthToken } from '../auth';
 
 const OAUTH_STATE_SECRET =
@@ -173,7 +173,8 @@ authRouter.post('/login', async (req, res) => {
     email: user.email,
   });
 
-  return res.json({ token, user: serializeUser(user) });
+  const trialState = await getUserFreeTrialState(user.id);
+  return res.json({ token, user: serializeUser(user, false, trialState) });
 });
 
 authRouter.get('/me', requireAuth, async (req, res) => {
@@ -190,8 +191,11 @@ authRouter.get('/me', requireAuth, async (req, res) => {
     return res.status(404).json({ error: 'User not found' });
   }
 
-  const busySet = user.role === 'TEACHER' ? await getBusyTeacherIds([user.id]) : new Set<string>();
-  return res.json({ user: serializeUser(user, busySet.has(user.id)) });
+  const [busySet, trialState] = await Promise.all([
+    user.role === 'TEACHER' ? getBusyTeacherIds([user.id]) : Promise.resolve(new Set<string>()),
+    getUserFreeTrialState(user.id),
+  ]);
+  return res.json({ user: serializeUser(user, busySet.has(user.id), trialState) });
 });
 
 authRouter.patch('/me/languages', requireAuth, async (req, res) => {

@@ -145,6 +145,7 @@ export function createRecitlyClient(config: RecitlyClientConfig) {
       teacherId: string;
       type: SessionType;
       mode: SessionMode;
+      isFreeTrial?: boolean;
       scheduledAt?: string;
       durationMinutes?: number;
       surahNumber?: number;

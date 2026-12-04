@@ -136,6 +136,7 @@ export const updateTeacherProfileSchema = z.object({
   riwayat: z.array(riwayahEnum).min(1).optional(),
   specialties: z.array(specialtyEnum).min(1).optional(),
   spokenLanguages: z.array(languageEnum).min(1).optional(),
+  acceptsFreeTrial: z.boolean().optional(),
   bookingNoticeValue: z.number().int().min(0).max(365).optional(),
   bookingNoticeUnit: bookingNoticeUnitEnum.optional(),
 });
@@ -163,6 +164,7 @@ export const createSessionSchema = z.object({
   teacherId: z.string().min(1),
   type: sessionTypeEnum,
   mode: sessionModeEnum.default('AUDIO'),
+  isFreeTrial: z.boolean().optional().default(false),
   scheduledAt: z.string().datetime().optional(),
   durationMinutes: z.number().int().min(10).max(90).default(20),
   surahNumber: z.number().int().min(1).max(114).default(1),

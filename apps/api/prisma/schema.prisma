@@ -53,6 +53,7 @@ model TeacherProfile {
   specialtiesJson     String             @default("[\"TILAWAH_CORRECTION\",\"HIFZ_TASMEE\"]")
   spokenLanguagesJson String             @default("[]")
   isOnline            Boolean            @default(false)
+  acceptsFreeTrial    Boolean            @default(true)
   isVerified          Boolean            @default(true)
   ratingAvg           Float              @default(5.0)
   reviewCount         Int                @default(0)
@@ -79,6 +80,7 @@ model Session {
   id              String        @id @default(cuid())
   type            String        @default("INSTANT") // INSTANT | SCHEDULED
   mode            String        @default("AUDIO") // AUDIO | VIDEO
+  isFreeTrial     Boolean       @default(false)
   status          String        @default("RINGING") // RINGING | SCHEDULED | ACTIVE | COMPLETED | CANCELLED | DECLINED
   studentId       String
   student         User          @relation("StudentSessions", fields: [studentId], references: [id], onDelete: Cascade)

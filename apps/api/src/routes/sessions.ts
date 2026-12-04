@@ -7,10 +7,12 @@ import {
   createSessionReportSchema,
   createSessionSchema,
   formatBookingNotice,
+  FREE_TRIAL_DURATION_MINUTES,
   getBookingNoticeMinutes,
   getLanguageLabel,
   getSessionAccessState,
   hasCommonLanguage,
+  MAX_FREE_TRIALS_PER_STUDENT,
   parseGoalStepsFromText,
   shouldHideMushafForSteps,
   updateNoteSchema,
@@ -190,6 +192,36 @@ sessionsRouter.post('/', requireAuth, async (req, res) => {
     }
   }
 
+  // Enforce 10-minute Free Trial rules (max 2 trials per student, 1 per teacher, teacher opt-in)
+  const isFreeTrial = Boolean(d.isFreeTrial);
+  if (isFreeTrial) {
+    if (!teacher.teacherProfile.acceptsFreeTrial) {
+      return res.status(400).json({
+        error: 'هذا المعلم لا يستقبل جلسات تجريبية مجانية حالياً',
+      });
+    }
+    const priorTrials = await prisma.session.findMany({
+      where: {
+        studentId: req.auth!.userId,
+        isFreeTrial: true,
+        status: { notIn: ['CANCELLED', 'DECLINED'] },
+      },
+      select: { teacherId: true },
+    });
+    if (priorTrials.some((t) => t.teacherId === teacher.id)) {
+      return res.status(403).json({
+        error: 'لقد استفدت بالفعل من الجلسة التجريبية المجانية مع هذا المعلم سابقاً',
+      });
+    }
+    if (priorTrials.length >= MAX_FREE_TRIALS_PER_STUDENT) {
+      return res.status(403).json({
+        error: `لقد استنفدت تجاربك المجانية (${MAX_FREE_TRIALS_PER_STUDENT} تجارب كحد أقصى لكل حساب)`,
+      });
+    }
+  }
+
+  const finalDurationMinutes = isFreeTrial ? FREE_TRIAL_DURATION_MINUTES : d.durationMinutes;
+
   const goalSteps =
     d.goalCodes && d.goalCodes.length > 0
       ? buildGoalStepsFromCodes(d.goalCodes)
@@ -199,11 +231,12 @@ sessionsRouter.post('/', requireAuth, async (req, res) => {
     data: {
       type: d.type,
       mode: d.mode,
+      isFreeTrial,
       status: d.type === 'INSTANT' ? 'RINGING' : 'SCHEDULED',
       studentId: req.auth!.userId,
       teacherId: teacher.id,
       scheduledAt: d.scheduledAt ? new Date(d.scheduledAt) : null,
-      durationMinutes: d.durationMinutes,
+      durationMinutes: finalDurationMinutes,
       surahNumber: d.surahNumber,
       ayahFrom: d.ayahFrom,
       ayahTo: d.ayahTo ?? null,

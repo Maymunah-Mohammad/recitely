@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import {
+  MAX_FREE_TRIALS_PER_STUDENT,
   parseGoalStepsFromText,
   type AvailabilitySlotDTO,
   type BookingNoticeUnit,
@@ -23,6 +24,24 @@ import {
 } from '@recitly/shared';
 
 export const prisma = new PrismaClient();
+
+export async function getUserFreeTrialState(userId: string): Promise<{
+  freeTrialsRemaining: number;
+  freeTrialTeacherIds: string[];
+}> {
+  const used = await prisma.session.findMany({
+    where: {
+      studentId: userId,
+      isFreeTrial: true,
+      status: { notIn: ['CANCELLED', 'DECLINED'] },
+    },
+    select: { teacherId: true },
+  });
+  return {
+    freeTrialsRemaining: Math.max(0, MAX_FREE_TRIALS_PER_STUDENT - used.length),
+    freeTrialTeacherIds: used.map((u) => u.teacherId),
+  };
+}
 
 export async function getBusyTeacherIds(teacherIds?: string[]): Promise<Set<string>> {
   const active = await prisma.session.findMany({
@@ -62,6 +81,7 @@ export function serializeTeacherProfile(
     specialtiesJson: string;
     spokenLanguagesJson: string;
     isOnline: boolean;
+    acceptsFreeTrial?: boolean;
     isVerified: boolean;
     ratingAvg: number;
     reviewCount: number;
@@ -96,6 +116,7 @@ export function serializeTeacherProfile(
     spokenLanguages,
     isActivated: spokenLanguages.length > 0,
     isOnline: profile.isOnline,
+    acceptsFreeTrial: profile.acceptsFreeTrial ?? true,
     isInActiveSession,
     isVerified: profile.isVerified,
     ratingAvg: Number(profile.ratingAvg.toFixed(2)),
@@ -133,6 +154,7 @@ export function serializeUser(
     teacherProfile?: Parameters<typeof serializeTeacherProfile>[0] | null;
   },
   isInActiveSession = false,
+  trialState?: { freeTrialsRemaining: number; freeTrialTeacherIds: string[] },
 ): UserDTO {
   return {
     id: user.id,
@@ -147,6 +169,8 @@ export function serializeUser(
         ? user.authProvider
         : 'LOCAL',
     onboardingCompleted: user.onboardingCompleted ?? true,
+    freeTrialsRemaining: trialState?.freeTrialsRemaining ?? MAX_FREE_TRIALS_PER_STUDENT,
+    freeTrialTeacherIds: trialState?.freeTrialTeacherIds ?? [],
     avatarUrl: user.avatarUrl,
     teacherProfile: user.teacherProfile
       ? serializeTeacherProfile(user.teacherProfile, isInActiveSession)
@@ -221,6 +245,7 @@ export function serializeSession(session: {
   id: string;
   type: string;
   mode: string;
+  isFreeTrial?: boolean;
   status: string;
   studentId: string;
   teacherId: string;
@@ -259,6 +284,7 @@ export function serializeSession(session: {
     id: session.id,
     type: session.type as SessionType,
     mode: session.mode as SessionMode,
+    isFreeTrial: Boolean(session.isFreeTrial),
     status: session.status as SessionStatus,
     studentId: session.studentId,
     teacherId: session.teacherId,

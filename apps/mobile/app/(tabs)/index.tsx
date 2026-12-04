@@ -17,6 +17,7 @@ import {
   formatBookingNotice,
   formatCalendarDay,
   formatTimeSlotLabel,
+  FREE_TRIAL_DURATION_MINUTES,
   generateTimeSlotsForDay,
   getBookingNoticeMinutes,
   getLanguageLabel,
@@ -26,6 +27,7 @@ import {
   hasCommonLanguage,
   isTimeSlotEligible,
   LANGUAGES_LIST,
+  MAX_FREE_TRIALS_PER_STUDENT,
   RIWAYAT_LIST,
   SESSION_GOAL_PRESETS,
   SURAHS,
@@ -52,7 +54,6 @@ export default function DiscoverTeachersScreen() {
   const [genders, setGenders] = useState<Gender[]>([]);
   const [riwayat, setRiwayat] = useState<RiwayahCode[]>([]);
   const [languages, setLanguages] = useState<LanguageCode[]>([]);
-  const [kidsOnly, setKidsOnly] = useState(false);
   const [hasIjazah, setHasIjazah] = useState(false);
   const [onlineOnly, setOnlineOnly] = useState(false);
 
@@ -60,6 +61,7 @@ export default function DiscoverTeachersScreen() {
   const [modalTeacher, setModalTeacher] = useState<TeacherCardDTO | null>(null);
   const [modalType, setModalType] = useState<SessionType>('INSTANT');
   const [mode, setMode] = useState<SessionMode>('AUDIO');
+  const [isFreeTrial, setIsFreeTrial] = useState(false);
   const [surahNumber, setSurahNumber] = useState<number>(1);
   const [recitationUnit, setRecitationUnit] = useState<RecitationUnit>('AWJUH');
   const [awjuhCount, setAwjuhCount] = useState<number>(1);
@@ -133,7 +135,6 @@ export default function DiscoverTeachersScreen() {
         search: search.trim() || undefined,
         gender: genders.length > 0 ? genders : undefined,
         riwayah: riwayat.length > 0 ? riwayat : undefined,
-        specialty: kidsOnly ? ['KIDS'] : undefined,
         language: languages.length > 0 ? languages : undefined,
         hasIjazah: hasIjazah || undefined,
         onlineOnly: onlineOnly || undefined,
@@ -144,7 +145,7 @@ export default function DiscoverTeachersScreen() {
     } finally {
       setLoading(false);
     }
-  }, [api, search, genders, riwayat, kidsOnly, languages, hasIjazah, onlineOnly]);
+  }, [api, search, genders, riwayat, languages, hasIjazah, onlineOnly]);
 
   useEffect(() => {
     const timer = setTimeout(loadTeachers, 150);
@@ -159,6 +160,7 @@ export default function DiscoverTeachersScreen() {
     setModalTeacher(teacher);
     setModalType(type);
     setMode('AUDIO');
+    setIsFreeTrial(false);
     setSurahNumber(1);
     setRecitationUnit('AWJUH');
     setAwjuhCount(1);
@@ -210,11 +212,13 @@ export default function DiscoverTeachersScreen() {
         scheduledAt = dt.toISOString();
       }
 
+      const effectiveDuration = isFreeTrial ? FREE_TRIAL_DURATION_MINUTES : autoDurationMinutes;
       const res = await api.createSession({
         teacherId: modalTeacher.id,
         type: modalType,
         mode,
-        durationMinutes: autoDurationMinutes,
+        isFreeTrial,
+        durationMinutes: effectiveDuration,
         surahNumber,
         ayahFrom: recitationUnit === 'AYAHS' ? safeAyahFrom : 1,
         ayahTo: recitationUnit === 'AYAHS' ? safeAyahTo : undefined,
@@ -231,8 +235,8 @@ export default function DiscoverTeachersScreen() {
         Alert.alert(
           locale === 'ar' ? 'تم الحجز بنجاح' : 'Session Booked',
           locale === 'ar'
-            ? `تم حجز جلسة (${autoDurationMinutes} دقيقة) مع ${bookedName}`
-            : `Scheduled a ${autoDurationMinutes} min session with ${bookedName}`,
+            ? `تم حجز جلسة (${effectiveDuration} دقيقة${isFreeTrial ? ' • تجربة مجانية' : ''}) مع ${bookedName}`
+            : `Scheduled a ${effectiveDuration} min${isFreeTrial ? ' free trial' : ''} session with ${bookedName}`,
         );
         router.push('/(tabs)/sessions');
       }
@@ -278,18 +282,6 @@ export default function DiscoverTeachersScreen() {
             </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: kidsOnly }}
-            onPress={() => setKidsOnly(!kidsOnly)}
-            style={[styles.chip, kidsOnly && styles.chipActive]}
-          >
-            <Text style={[styles.chipText, kidsOnly && styles.chipTextActive]}>
-              {kidsOnly ? '✓ ' : ''}
-              {locale === 'ar' ? 'تعليم الأطفال' : 'Kids Lessons'}
-            </Text>
-          </TouchableOpacity>
-
           {(['MALE', 'FEMALE'] as const).map((g) => {
             const active = genders.includes(g);
             return (
@@ -312,7 +304,7 @@ export default function DiscoverTeachersScreen() {
             );
           })}
 
-          {RIWAYAT_LIST.map((r) => {
+          {RIWAYAT_LIST.slice(0, 5).map((r) => {
             const active = riwayat.includes(r.code);
             return (
               <TouchableOpacity
@@ -434,6 +426,13 @@ export default function DiscoverTeachersScreen() {
                       </Text>
                     </View>
                   )}
+                  {item.profile.acceptsFreeTrial !== false && (
+                    <View style={styles.riwayahBadge}>
+                      <Text style={styles.riwayahText}>
+                        {locale === 'ar' ? '🎁 تجربة 10 د مجاناً' : '🎁 10m Free Trial'}
+                      </Text>
+                    </View>
+                  )}
                 </View>
 
                 <View style={styles.actionsRow}>
@@ -525,6 +524,28 @@ export default function DiscoverTeachersScreen() {
                   <Text style={styles.closeText}>✕</Text>
                 </TouchableOpacity>
               </View>
+
+              {modalTeacher &&
+                modalTeacher.profile.acceptsFreeTrial !== false &&
+                (user?.freeTrialsRemaining ?? MAX_FREE_TRIALS_PER_STUDENT) > 0 &&
+                !user?.freeTrialTeacherIds?.includes(modalTeacher.id) && (
+                  <TouchableOpacity
+                    accessibilityRole="switch"
+                    accessibilityState={{ checked: isFreeTrial }}
+                    onPress={() => setIsFreeTrial((v) => !v)}
+                    style={[styles.modeBtn, isFreeTrial && styles.modeBtnActive]}
+                  >
+                    <Text style={[styles.modeBtnText, isFreeTrial && styles.chipTextActive]}>
+                      {isFreeTrial
+                        ? locale === 'ar'
+                          ? `✓ جلسة تجريبية مجانية (${FREE_TRIAL_DURATION_MINUTES} دقائق)`
+                          : `✓ Free Trial (${FREE_TRIAL_DURATION_MINUTES} min)`
+                        : locale === 'ar'
+                          ? `🎁 اجعلها تجريبية مجانية (${FREE_TRIAL_DURATION_MINUTES} دقائق)`
+                          : `🎁 Book as ${FREE_TRIAL_DURATION_MINUTES}-min Free Trial`}
+                    </Text>
+                  </TouchableOpacity>
+                )}
 
               {/* Audio vs Video */}
               <View style={styles.actionsRow}>

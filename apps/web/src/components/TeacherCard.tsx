@@ -6,6 +6,7 @@ import {
   Award,
   Calendar,
   CheckCircle2,
+  Gift,
   Globe,
   Lock,
   PauseCircle,
@@ -162,6 +163,12 @@ export function TeacherCard({ teacher, onCallNow, onBook }: TeacherCardProps) {
             <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900">
               {getRiwayahLabel(primaryRiwayah, locale)}
               {extraRiwayatCount > 0 ? ` +${extraRiwayatCount}` : ''}
+            </span>
+          )}
+          {teacher.profile.acceptsFreeTrial !== false && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-700/25 bg-emerald-50/90 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+              <Gift aria-hidden="true" className="h-3 w-3" />
+              {locale === 'ar' ? 'تجربة 10 د مجاناً' : '10m Free Trial'}
             </span>
           )}
         </div>

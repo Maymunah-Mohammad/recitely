@@ -7,6 +7,7 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  Gift,
   Globe,
   Lock,
   PauseCircle,
@@ -39,6 +40,8 @@ export default function TeacherHubPage() {
 
   const [isOnline, setIsOnline] = useState(false);
   const [toggling, setToggling] = useState(false);
+  const [acceptsFreeTrial, setAcceptsFreeTrial] = useState(true);
+  const [savingFreeTrial, setSavingFreeTrial] = useState(false);
   const [sessions, setSessions] = useState<SessionDTO[]>([]);
   const [slots, setSlots] = useState<AvailabilitySlotDTO[]>([]);
   const [savingSlots, setSavingSlots] = useState(false);
@@ -65,6 +68,7 @@ export default function TeacherHubPage() {
   const loadData = useCallback(async () => {
     if (!user || user.role !== 'TEACHER') return;
     setIsOnline(Boolean(user.teacherProfile?.isOnline));
+    setAcceptsFreeTrial(user.teacherProfile?.acceptsFreeTrial ?? true);
     setSlots(user.teacherProfile?.availabilitySlots ?? []);
     setAcceptedLanguages(user.teacherProfile?.spokenLanguages ?? []);
     setBookingNoticeValue(user.teacherProfile?.bookingNoticeValue ?? 2);
@@ -622,6 +626,71 @@ export default function TeacherHubPage() {
         </section>
 
         {/* Advance Booking Notice Settings Card */}
+        <div className="rounded-3xl border border-emerald-800/20 bg-emerald-50/60 p-5 shadow-sm lg:col-span-12">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-800 text-gold-400">
+                <Gift aria-hidden="true" className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-emerald-950">
+                  {locale === 'ar'
+                    ? 'استقبال جلسات تجريبية مجانية (10 دقائق للطلاب الجدد)'
+                    : 'Accept 10-Minute Free Trial Lessons for New Students'}
+                </h2>
+                <p className="mt-0.5 text-xs text-stone-700">
+                  {locale === 'ar'
+                    ? 'تساعدك الجلسة التجريبية على جذب طلاب جدد للتعرف على أسلوبك في التسميع (محدودة بتجربتين فقط لكل طالب في المنصة، وتجربة واحدة كحد أقصى لكل معلم).'
+                    : 'Helps attract new students to experience your teaching style (capped at 2 trials per student platform-wide, 1 per teacher).'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={acceptsFreeTrial}
+              disabled={savingFreeTrial}
+              onClick={async () => {
+                const next = !acceptsFreeTrial;
+                setSavingFreeTrial(true);
+                setAcceptsFreeTrial(next);
+                try {
+                  await api.updateTeacherProfile({ acceptsFreeTrial: next });
+                  await refreshUser();
+                  announce(
+                    next
+                      ? locale === 'ar'
+                        ? 'تم تفعيل استقبال الجلسات التجريبية المجانية'
+                        : 'Free trial sessions enabled'
+                      : locale === 'ar'
+                        ? 'تم إيقاف استقبال الجلسات التجريبية المجانية'
+                        : 'Free trial sessions paused',
+                    'polite',
+                  );
+                } catch {
+                  setAcceptsFreeTrial(!next);
+                } finally {
+                  setSavingFreeTrial(false);
+                }
+              }}
+              className={`min-h-[44px] shrink-0 rounded-xl px-5 py-2.5 text-xs font-bold shadow-sm transition disabled:opacity-50 ${
+                acceptsFreeTrial
+                  ? 'bg-emerald-800 text-white hover:bg-emerald-900'
+                  : 'border border-parchment-300 bg-white text-stone-700 hover:bg-parchment-100'
+              }`}
+            >
+              {acceptsFreeTrial
+                ? locale === 'ar'
+                  ? '✓ مفعّل — أستقبل تجارب مجانية'
+                  : '✓ Enabled — Accepting Trials'
+                : locale === 'ar'
+                  ? 'مغلق — اضغط للتفعيل'
+                  : 'Paused — Click to Enable'}
+            </button>
+          </div>
+        </div>
+
         <form
           onSubmit={handleSaveBookingNotice}
           className="rounded-3xl border border-parchment-300 bg-white p-6 shadow-sm lg:col-span-12"
