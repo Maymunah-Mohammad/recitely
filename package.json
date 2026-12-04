@@ -1,0 +1,21 @@
+{
+  "name": "recitly-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Recitly — Cambly-style 1-on-1 Quran recitation, hifz, and tajweed platform (Web + Mobile + API)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@recitly/api",
+    "dev:web": "npm run dev --workspace=@recitly/web",
+    "dev:mobile": "npm run start --workspace=@recitly/mobile",
+    "db:push": "npm run db:push --workspace=@recitly/api",
+    "db:seed": "npm run db:seed --workspace=@recitly/api",
+    "build:shared": "npm run build --workspace=@recitly/shared",
+    "build:api": "npm run build --workspace=@recitly/api",
+    "build:web": "npm run build --workspace=@recitly/web",
+    "typecheck": "npm run typecheck --workspace=@recitly/shared && npm run typecheck --workspace=@recitly/api && npm run typecheck --workspace=@recitly/web && npm run typecheck --workspace=@recitly/mobile"
+  }
+}

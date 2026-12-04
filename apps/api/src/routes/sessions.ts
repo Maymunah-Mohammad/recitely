@@ -1,0 +1,448 @@
+import { Router } from 'express';
+import {
+  buildGoalStepsFromCodes,
+  completeSessionSchema,
+  createNoteSchema,
+  createReviewSchema,
+  createSessionSchema,
+  formatBookingNotice,
+  getBookingNoticeMinutes,
+  getLanguageLabel,
+  getSessionAccessState,
+  hasCommonLanguage,
+  parseGoalStepsFromText,
+  shouldHideMushafForSteps,
+  updateSessionGoalsSchema,
+  type BookingNoticeUnit,
+  type LanguageCode,
+} from '@recitly/shared';
+import { getBusyTeacherIds, prisma, serializeNote, serializeSession } from '../db';
+import { requireAuth } from '../auth';
+import {
+  emitIncomingCall,
+  emitMushafSync,
+  emitSessionNoteAdded,
+  emitSessionUpdated,
+  emitTeacherStatusChanged,
+} from '../realtime';
+
+async function syncTeacherBusyBroadcast(teacherId: string) {
+  const [profile, busySet] = await Promise.all([
+    prisma.teacherProfile.findUnique({ where: { userId: teacherId } }),
+    getBusyTeacherIds([teacherId]),
+  ]);
+  if (profile) {
+    emitTeacherStatusChanged(teacherId, profile.isOnline, busySet.has(teacherId));
+  }
+}
+
+export const sessionsRouter = Router();
+
+const sessionInclude = {
+  student: { select: { id: true, name: true, gender: true, avatarUrl: true } },
+  teacher: {
+    select: {
+      id: true,
+      name: true,
+      gender: true,
+      avatarUrl: true,
+      teacherProfile: { include: { availabilitySlots: true } },
+    },
+  },
+  notes: { orderBy: { createdAt: 'asc' as const } },
+  review: true,
+};
+
+sessionsRouter.get('/', requireAuth, async (req, res) => {
+  const userId = req.auth!.userId;
+  const sessions = await prisma.session.findMany({
+    where: {
+      OR: [{ studentId: userId }, { teacherId: userId }],
+    },
+    include: sessionInclude,
+    orderBy: { createdAt: 'desc' },
+    take: 50,
+  });
+
+  return res.json({ sessions: sessions.map(serializeSession) });
+});
+
+sessionsRouter.get('/:id', requireAuth, async (req, res) => {
+  const session = await prisma.session.findUnique({
+    where: { id: req.params.id },
+    include: sessionInclude,
+  });
+
+  if (!session) {
+    return res.status(404).json({ error: 'Session not found' });
+  }
+
+  if (session.studentId !== req.auth!.userId && session.teacherId !== req.auth!.userId) {
+    return res.status(403).json({ error: 'Not authorized to access this session' });
+  }
+
+  return res.json({ session: serializeSession(session) });
+});
+
+sessionsRouter.post('/', requireAuth, async (req, res) => {
+  const parsed = createSessionSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Invalid session payload', details: parsed.error.flatten() });
+  }
+
+  const d = parsed.data;
+  if (d.teacherId === req.auth!.userId) {
+    return res.status(400).json({ error: 'Cannot start a session with yourself' });
+  }
+
+  const teacher = await prisma.user.findFirst({
+    where: { id: d.teacherId, role: 'TEACHER', teacherProfile: { isNot: null } },
+    include: { teacherProfile: true },
+  });
+
+  if (!teacher || !teacher.teacherProfile) {
+    return res.status(404).json({ error: 'Teacher not found' });
+  }
+
+  // Enforce teacher accepted student languages compatibility
+  const studentUser = await prisma.user.findUnique({
+    where: { id: req.auth!.userId },
+    select: { spokenLanguagesJson: true },
+  });
+  const parseLangs = (raw: string | null | undefined, fallback: LanguageCode[]): LanguageCode[] => {
+    try {
+      const arr = JSON.parse(raw || '[]');
+      return Array.isArray(arr) ? (arr as LanguageCode[]) : fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  const teacherAcceptedLangs = parseLangs(teacher.teacherProfile.spokenLanguagesJson, []);
+  const studentSpokenLangs = parseLangs(studentUser?.spokenLanguagesJson, ['ar']);
+
+  if (teacherAcceptedLangs.length === 0) {
+    return res.status(400).json({
+      error: 'صفحة هذا المعلم غير مفعّلة بعد لأن اللغات المقبولة من الطلاب غير محددة',
+    });
+  }
+
+  const langCheck = hasCommonLanguage(studentSpokenLangs, teacherAcceptedLangs);
+  if (!langCheck.compatible) {
+    const acceptedAr = teacherAcceptedLangs.map((l) => getLanguageLabel(l, 'ar')).join('، ');
+    return res.status(403).json({
+      error: `لا يمكنك التسجيل مع هذا المعلم لأن لغاتك لا تطابق اللغات التي يقبلها المعلم (يقبل: ${acceptedAr})`,
+    });
+  }
+
+  if (d.type === 'INSTANT' && !teacher.teacherProfile.isOnline) {
+    return res.status(409).json({ error: 'المعلم غير متصل حالياً، يمكنك حجز موعد لاحق' });
+  }
+
+  if (d.type === 'INSTANT') {
+    const busySet = await getBusyTeacherIds([teacher.id]);
+    if (busySet.has(teacher.id)) {
+      return res.status(409).json({
+        error: 'المعلم في جلسة حالية الآن، يمكنك حجز موعد لاحق',
+      });
+    }
+  }
+
+  if (d.type === 'SCHEDULED' && !d.scheduledAt) {
+    return res.status(400).json({ error: 'scheduledAt is required for scheduled sessions' });
+  }
+
+  if (d.type === 'SCHEDULED' && d.scheduledAt) {
+    const noticeValue = teacher.teacherProfile.bookingNoticeValue ?? 2;
+    const noticeUnit = (teacher.teacherProfile.bookingNoticeUnit || 'HOURS') as BookingNoticeUnit;
+    const noticeMinutes = getBookingNoticeMinutes(noticeValue, noticeUnit);
+    if (noticeMinutes > 0) {
+      const requestedMs = new Date(d.scheduledAt).getTime();
+      const minAllowedMs = Date.now() + noticeMinutes * 60_000 - 60_000; // 1 min clock tolerance
+      if (requestedMs < minAllowedMs) {
+        return res.status(400).json({
+          error: `يجب الحجز قبل الموعد بـ ${formatBookingNotice(noticeValue, noticeUnit, 'ar')} على الأقل`,
+        });
+      }
+    }
+  }
+
+  const goalSteps =
+    d.goalCodes && d.goalCodes.length > 0
+      ? buildGoalStepsFromCodes(d.goalCodes)
+      : parseGoalStepsFromText(d.studentGoal);
+
+  const session = await prisma.session.create({
+    data: {
+      type: d.type,
+      mode: d.mode,
+      status: d.type === 'INSTANT' ? 'RINGING' : 'SCHEDULED',
+      studentId: req.auth!.userId,
+      teacherId: teacher.id,
+      scheduledAt: d.scheduledAt ? new Date(d.scheduledAt) : null,
+      durationMinutes: d.durationMinutes,
+      surahNumber: d.surahNumber,
+      ayahFrom: d.ayahFrom,
+      ayahTo: d.ayahTo ?? null,
+      studentGoal: d.studentGoal || null,
+      goalStepsJson: goalSteps.length > 0 ? JSON.stringify(goalSteps) : null,
+    },
+    include: sessionInclude,
+  });
+
+  const dto = serializeSession(session);
+  if (d.type === 'INSTANT') {
+    emitIncomingCall(teacher.id, dto);
+    await syncTeacherBusyBroadcast(teacher.id);
+  }
+  emitSessionUpdated(dto);
+
+  return res.status(201).json({ session: dto });
+});
+
+sessionsRouter.post('/:id/accept', requireAuth, async (req, res) => {
+  const existing = await prisma.session.findUnique({ where: { id: req.params.id } });
+  if (!existing) return res.status(404).json({ error: 'Session not found' });
+  if (existing.teacherId !== req.auth!.userId) {
+    return res.status(403).json({ error: 'Only the assigned teacher can accept this call' });
+  }
+
+  const session = await prisma.session.update({
+    where: { id: existing.id },
+    data: { status: 'ACTIVE', startedAt: existing.startedAt ?? new Date() },
+    include: sessionInclude,
+  });
+
+  const dto = serializeSession(session);
+  emitSessionUpdated(dto);
+  await syncTeacherBusyBroadcast(existing.teacherId);
+  return res.json({ session: dto });
+});
+
+sessionsRouter.post('/:id/decline', requireAuth, async (req, res) => {
+  const existing = await prisma.session.findUnique({ where: { id: req.params.id } });
+  if (!existing) return res.status(404).json({ error: 'Session not found' });
+  if (existing.teacherId !== req.auth!.userId) {
+    return res.status(403).json({ error: 'Only the assigned teacher can decline this call' });
+  }
+
+  const session = await prisma.session.update({
+    where: { id: existing.id },
+    data: { status: 'DECLINED', endedAt: new Date() },
+    include: sessionInclude,
+  });
+
+  const dto = serializeSession(session);
+  emitSessionUpdated(dto);
+  await syncTeacherBusyBroadcast(existing.teacherId);
+  return res.json({ session: dto });
+});
+
+sessionsRouter.post('/:id/start', requireAuth, async (req, res) => {
+  const existing = await prisma.session.findUnique({ where: { id: req.params.id } });
+  if (!existing) return res.status(404).json({ error: 'Session not found' });
+  if (existing.studentId !== req.auth!.userId && existing.teacherId !== req.auth!.userId) {
+    return res.status(403).json({ error: 'Not authorized' });
+  }
+
+  const access = getSessionAccessState({
+    type: existing.type,
+    status: existing.status,
+    scheduledAt: existing.scheduledAt ? existing.scheduledAt.toISOString() : null,
+    durationMinutes: existing.durationMinutes,
+  });
+  if (!access.canJoin && access.reason === 'TOO_EARLY') {
+    return res.status(400).json({
+      error: 'لم يحن وقت الجلسة بعد، تفتح الغرفة قبل الموعد بـ 5 دقائق',
+    });
+  }
+
+  const session = await prisma.session.update({
+    where: { id: existing.id },
+    data: { status: 'ACTIVE', startedAt: existing.startedAt ?? new Date() },
+    include: sessionInclude,
+  });
+
+  const dto = serializeSession(session);
+  emitSessionUpdated(dto);
+  await syncTeacherBusyBroadcast(existing.teacherId);
+  return res.json({ session: dto });
+});
+
+sessionsRouter.post('/:id/cancel', requireAuth, async (req, res) => {
+  const existing = await prisma.session.findUnique({ where: { id: req.params.id } });
+  if (!existing) return res.status(404).json({ error: 'Session not found' });
+  if (existing.studentId !== req.auth!.userId && existing.teacherId !== req.auth!.userId) {
+    return res.status(403).json({ error: 'Not authorized' });
+  }
+
+  const session = await prisma.session.update({
+    where: { id: existing.id },
+    data: { status: 'CANCELLED', endedAt: new Date() },
+    include: sessionInclude,
+  });
+
+  const dto = serializeSession(session);
+  emitSessionUpdated(dto);
+  await syncTeacherBusyBroadcast(existing.teacherId);
+  return res.json({ session: dto });
+});
+
+sessionsRouter.post('/:id/complete', requireAuth, async (req, res) => {
+  const existing = await prisma.session.findUnique({ where: { id: req.params.id } });
+  if (!existing) return res.status(404).json({ error: 'Session not found' });
+  if (existing.studentId !== req.auth!.userId && existing.teacherId !== req.auth!.userId) {
+    return res.status(403).json({ error: 'Not authorized' });
+  }
+
+  const parsed = completeSessionSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Invalid completion data' });
+  }
+
+  const d = parsed.data;
+  const session = await prisma.session.update({
+    where: { id: existing.id },
+    data: {
+      status: 'COMPLETED',
+      endedAt: new Date(),
+      ...(d.surahNumber !== undefined ? { surahNumber: d.surahNumber } : {}),
+      ...(d.ayahFrom !== undefined ? { ayahFrom: d.ayahFrom } : {}),
+      ...(d.ayahTo !== undefined ? { ayahTo: d.ayahTo } : {}),
+      ...(d.teacherSummary !== undefined ? { teacherSummary: d.teacherSummary } : {}),
+      ...(d.nextHomework !== undefined ? { nextHomework: d.nextHomework } : {}),
+    },
+    include: sessionInclude,
+  });
+
+  if (existing.status !== 'COMPLETED') {
+    await prisma.teacherProfile.updateMany({
+      where: { userId: existing.teacherId },
+      data: { totalSessions: { increment: 1 } },
+    });
+  }
+
+  const dto = serializeSession(session);
+  emitSessionUpdated(dto);
+  await syncTeacherBusyBroadcast(existing.teacherId);
+  return res.json({ session: dto });
+});
+
+sessionsRouter.patch('/:id/goals', requireAuth, async (req, res) => {
+  const existing = await prisma.session.findUnique({ where: { id: req.params.id } });
+  if (!existing) return res.status(404).json({ error: 'Session not found' });
+  if (existing.teacherId !== req.auth!.userId) {
+    return res.status(403).json({ error: 'Only the teacher can mark session goals complete' });
+  }
+
+  const parsed = updateSessionGoalsSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Invalid goal steps', details: parsed.error.flatten() });
+  }
+
+  const session = await prisma.session.update({
+    where: { id: existing.id },
+    data: {
+      goalStepsJson: JSON.stringify(parsed.data.goalSteps),
+    },
+    include: sessionInclude,
+  });
+
+  const hideAyahsForStudent = shouldHideMushafForSteps(
+    parsed.data.goalSteps,
+    session.studentGoal,
+  );
+
+  const dto = serializeSession(session);
+  emitSessionUpdated(dto);
+  emitMushafSync({
+    sessionId: session.id,
+    surahNumber: session.surahNumber,
+    activeAyah: session.ayahFrom || 1,
+    hideAyahsForStudent,
+    revealedAyahs: [],
+  });
+
+  return res.json({ session: dto, hideAyahsForStudent });
+});
+
+sessionsRouter.post('/:id/notes', requireAuth, async (req, res) => {
+  const existing = await prisma.session.findUnique({ where: { id: req.params.id } });
+  if (!existing) return res.status(404).json({ error: 'Session not found' });
+  if (existing.studentId !== req.auth!.userId && existing.teacherId !== req.auth!.userId) {
+    return res.status(403).json({ error: 'Not authorized' });
+  }
+
+  const parsed = createNoteSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Invalid note payload', details: parsed.error.flatten() });
+  }
+
+  const note = await prisma.sessionNote.create({
+    data: {
+      sessionId: existing.id,
+      authorId: req.auth!.userId,
+      surahNumber: parsed.data.surahNumber,
+      ayahNumber: parsed.data.ayahNumber,
+      category: parsed.data.category,
+      text: parsed.data.text.trim(),
+    },
+  });
+
+  const dto = serializeNote(note);
+  emitSessionNoteAdded(existing.id, dto);
+  return res.status(201).json({ note: dto });
+});
+
+sessionsRouter.post('/:id/review', requireAuth, async (req, res) => {
+  const existing = await prisma.session.findUnique({ where: { id: req.params.id } });
+  if (!existing) return res.status(404).json({ error: 'Session not found' });
+  if (existing.studentId !== req.auth!.userId) {
+    return res.status(403).json({ error: 'Only the student can review this session' });
+  }
+
+  const parsed = createReviewSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Invalid review data' });
+  }
+
+  const review = await prisma.review.upsert({
+    where: { sessionId: existing.id },
+    update: {
+      rating: parsed.data.rating,
+      comment: parsed.data.comment.trim(),
+    },
+    create: {
+      sessionId: existing.id,
+      studentId: existing.studentId,
+      teacherId: existing.teacherId,
+      rating: parsed.data.rating,
+      comment: parsed.data.comment.trim(),
+    },
+  });
+
+  const agg = await prisma.review.aggregate({
+    where: { teacherId: existing.teacherId },
+    _avg: { rating: true },
+    _count: { rating: true },
+  });
+
+  await prisma.teacherProfile.updateMany({
+    where: { userId: existing.teacherId },
+    data: {
+      ratingAvg: agg._avg.rating ?? 5.0,
+      reviewCount: agg._count.rating,
+    },
+  });
+
+  return res.status(201).json({
+    review: {
+      id: review.id,
+      sessionId: review.sessionId,
+      studentId: review.studentId,
+      teacherId: review.teacherId,
+      rating: review.rating,
+      comment: review.comment,
+      createdAt: review.createdAt.toISOString(),
+    },
+  });
+});

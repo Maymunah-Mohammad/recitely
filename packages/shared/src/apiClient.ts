@@ -1,0 +1,240 @@
+import type {
+  AdminOverviewDTO,
+  AuthResponseDTO,
+  AvailabilitySlotDTO,
+  LanguageCode,
+  NoteCategory,
+  ReviewDTO,
+  SessionDTO,
+  SessionGoalStepDTO,
+  SessionMode,
+  SessionNoteDTO,
+  SessionType,
+  TeacherCardDTO,
+  TeacherFilterParams,
+  UserDTO,
+} from './types';
+
+export interface RecitlyClientConfig {
+  baseUrl: string;
+  getToken: () => Promise<string | null> | string | null;
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function createRecitlyClient(config: RecitlyClientConfig) {
+  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    const token = await config.getToken();
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(init?.headers as Record<string, string> | undefined),
+    };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    const res = await fetch(`${config.baseUrl}${path}`, {
+      ...init,
+      headers,
+    });
+
+    const text = await res.text();
+    const data = text ? JSON.parse(text) : null;
+
+    if (!res.ok) {
+      throw new ApiError(data?.error || `Request failed (${res.status})`, res.status);
+    }
+
+    return data as T;
+  }
+
+  return {
+    // Auth
+    register(payload: Record<string, unknown>) {
+      return request<AuthResponseDTO>('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    login(email: string, password: string) {
+      return request<AuthResponseDTO>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      });
+    },
+    me() {
+      return request<{ user: UserDTO }>('/api/auth/me');
+    },
+    updateMyLanguages(spokenLanguages: LanguageCode[]) {
+      return request<{ user: UserDTO }>('/api/auth/me/languages', {
+        method: 'PATCH',
+        body: JSON.stringify({ spokenLanguages }),
+      });
+    },
+
+    // Teachers
+    listTeachers(filters: TeacherFilterParams = {}) {
+      const params = new URLSearchParams();
+      const appendFilter = (key: string, val: string | string[] | undefined) => {
+        if (!val) return;
+        if (Array.isArray(val)) {
+          if (val.length > 0) params.set(key, val.join(','));
+        } else {
+          params.set(key, val);
+        }
+      };
+      if (filters.search) params.set('search', filters.search);
+      appendFilter('gender', filters.gender);
+      if (filters.hasIjazah) params.set('hasIjazah', 'true');
+      appendFilter('riwayah', filters.riwayah);
+      appendFilter('specialty', filters.specialty);
+      appendFilter('language', filters.language);
+      if (filters.onlineOnly) params.set('onlineOnly', 'true');
+      const qs = params.toString();
+      return request<{ teachers: TeacherCardDTO[] }>(`/api/teachers${qs ? `?${qs}` : ''}`);
+    },
+    getTeacher(teacherUserId: string) {
+      return request<{ teacher: TeacherCardDTO }>(`/api/teachers/${teacherUserId}`);
+    },
+    toggleTeacherOnline(isOnline: boolean) {
+      return request<{ isOnline: boolean }>('/api/teachers/me/online', {
+        method: 'PATCH',
+        body: JSON.stringify({ isOnline }),
+      });
+    },
+    updateTeacherProfile(payload: Record<string, unknown>) {
+      return request<{ user: UserDTO }>('/api/teachers/me/profile', {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+    },
+    updateAvailability(slots: AvailabilitySlotDTO[]) {
+      return request<{ slots: AvailabilitySlotDTO[] }>('/api/teachers/me/availability', {
+        method: 'PUT',
+        body: JSON.stringify({ slots }),
+      });
+    },
+
+    // Sessions
+    listMySessions() {
+      return request<{ sessions: SessionDTO[] }>('/api/sessions');
+    },
+    getSession(sessionId: string) {
+      return request<{ session: SessionDTO }>(`/api/sessions/${sessionId}`);
+    },
+    createSession(payload: {
+      teacherId: string;
+      type: SessionType;
+      mode: SessionMode;
+      scheduledAt?: string;
+      durationMinutes?: number;
+      surahNumber?: number;
+      ayahFrom?: number;
+      ayahTo?: number;
+      studentGoal?: string;
+      goalCodes?: string[];
+    }) {
+      return request<{ session: SessionDTO }>('/api/sessions', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    updateSessionGoals(sessionId: string, goalSteps: SessionGoalStepDTO[]) {
+      return request<{ session: SessionDTO; hideAyahsForStudent: boolean }>(
+        `/api/sessions/${sessionId}/goals`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ goalSteps }),
+        },
+      );
+    },
+    acceptSession(sessionId: string) {
+      return request<{ session: SessionDTO }>(`/api/sessions/${sessionId}/accept`, {
+        method: 'POST',
+      });
+    },
+    declineSession(sessionId: string) {
+      return request<{ session: SessionDTO }>(`/api/sessions/${sessionId}/decline`, {
+        method: 'POST',
+      });
+    },
+    startSession(sessionId: string) {
+      return request<{ session: SessionDTO }>(`/api/sessions/${sessionId}/start`, {
+        method: 'POST',
+      });
+    },
+    cancelSession(sessionId: string) {
+      return request<{ session: SessionDTO }>(`/api/sessions/${sessionId}/cancel`, {
+        method: 'POST',
+      });
+    },
+    completeSession(
+      sessionId: string,
+      payload: {
+        surahNumber?: number;
+        ayahFrom?: number;
+        ayahTo?: number;
+        teacherSummary?: string;
+        nextHomework?: string;
+      },
+    ) {
+      return request<{ session: SessionDTO }>(`/api/sessions/${sessionId}/complete`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    addSessionNote(
+      sessionId: string,
+      payload: {
+        surahNumber: number;
+        ayahNumber: number;
+        category: NoteCategory;
+        text: string;
+      },
+    ) {
+      return request<{ note: SessionNoteDTO }>(`/api/sessions/${sessionId}/notes`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    submitReview(sessionId: string, payload: { rating: number; comment: string }) {
+      return request<{ review: ReviewDTO }>(`/api/sessions/${sessionId}/review`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+
+    // Admin
+    getAdminOverview() {
+      return request<AdminOverviewDTO>('/api/admin/overview');
+    },
+    adminSetTeacherVerified(teacherUserId: string, isVerified: boolean) {
+      return request<{ isVerified: boolean }>(`/api/admin/teachers/${teacherUserId}/verify`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isVerified }),
+      });
+    },
+    adminSetTeacherOnline(teacherUserId: string, isOnline: boolean) {
+      return request<{ isOnline: boolean }>(`/api/admin/teachers/${teacherUserId}/online`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isOnline }),
+      });
+    },
+    adminCancelSession(sessionId: string) {
+      return request<{ session: SessionDTO }>(`/api/admin/sessions/${sessionId}/cancel`, {
+        method: 'POST',
+      });
+    },
+    adminDeleteUser(userId: string) {
+      return request<{ deleted: boolean }>(`/api/admin/users/${userId}`, {
+        method: 'DELETE',
+      });
+    },
+  };
+}

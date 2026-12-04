@@ -1,0 +1,41 @@
+import 'dotenv/config';
+import http from 'http';
+import express from 'express';
+import cors from 'cors';
+import { authRouter } from './routes/auth';
+import { teachersRouter } from './routes/teachers';
+import { sessionsRouter } from './routes/sessions';
+import { adminRouter } from './routes/admin';
+import { initRealtime } from './realtime';
+
+const app = express();
+const port = Number(process.env.PORT || 4000);
+
+app.use(
+  cors({
+    origin: process.env.CORS_ORIGIN || '*',
+    credentials: true,
+  }),
+);
+app.use(express.json());
+
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, service: 'recitly-api', timestamp: new Date().toISOString() });
+});
+
+app.use('/api/auth', authRouter);
+app.use('/api/teachers', teachersRouter);
+app.use('/api/sessions', sessionsRouter);
+app.use('/api/admin', adminRouter);
+
+app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error('[API Error]', err);
+  res.status(500).json({ error: 'Internal server error' });
+});
+
+const server = http.createServer(app);
+initRealtime(server);
+
+server.listen(port, () => {
+  console.log(`Recitly API & Realtime server running on http://localhost:${port}`);
+});

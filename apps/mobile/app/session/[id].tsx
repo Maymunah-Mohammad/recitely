@@ -1,0 +1,754 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import {
+  formatMinutesRemaining,
+  getActiveGoalStep,
+  getNoteCategoryMeta,
+  getSessionAccessState,
+  getSurahMeta,
+  loadSurahAyahs,
+  NOTE_CATEGORIES,
+  shouldHideMushafForSteps,
+  t,
+  type AyahItem,
+  type MushafSyncState,
+  type NoteCategory,
+  type SessionDTO,
+  type SessionGoalStepDTO,
+  type SessionNoteDTO,
+} from '@recitly/shared';
+import { useMobileApp } from '@/context';
+import { Colors } from '@/theme';
+
+export default function MobileSessionRoomScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const sessionId = id ?? '';
+  const router = useRouter();
+  const { locale, user, api, socket, announce } = useMobileApp();
+
+  const [session, setSession] = useState<SessionDTO | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [surahNumber, setSurahNumber] = useState(1);
+  const [activeAyah, setActiveAyah] = useState(1);
+  const [ayahs, setAyahs] = useState<AyahItem[]>([]);
+  const [notes, setNotes] = useState<SessionNoteDTO[]>([]);
+  const [noteCategory, setNoteCategory] = useState<NoteCategory>('TAJWEED');
+  const [noteText, setNoteText] = useState('');
+  const [micOn, setMicOn] = useState(true);
+  const [goalSteps, setGoalSteps] = useState<SessionGoalStepDTO[]>([]);
+  const [hideAyahsForStudent, setHideAyahsForStudent] = useState(false);
+  const [revealedAyahs, setRevealedAyahs] = useState<number[]>([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    api
+      .getSession(sessionId)
+      .then((res) => {
+        setSession(res.session);
+        const steps = res.session.goalSteps ?? [];
+        setGoalSteps(steps);
+        setSurahNumber(res.session.surahNumber);
+        setActiveAyah(res.session.ayahFrom || 1);
+        setNotes(res.session.notes ?? []);
+        setHideAyahsForStudent(shouldHideMushafForSteps(steps, res.session.studentGoal));
+        setRevealedAyahs([]);
+      })
+      .finally(() => setLoading(false));
+  }, [api, sessionId]);
+
+  useEffect(() => {
+    loadSurahAyahs(surahNumber).then(setAyahs);
+  }, [surahNumber]);
+
+  useEffect(() => {
+    if (!socket || !sessionId) return;
+    socket.emit('session:join', { sessionId });
+
+    const onUpdated = ({ session: updated }: { session: SessionDTO }) => {
+      if (updated.id === sessionId) {
+        setSession(updated);
+        if (updated.goalSteps) setGoalSteps(updated.goalSteps);
+      }
+    };
+    const onMushaf = (state: MushafSyncState) => {
+      if (state.sessionId === sessionId) {
+        setSurahNumber(state.surahNumber);
+        setActiveAyah(state.activeAyah);
+        if (state.hideAyahsForStudent !== undefined) {
+          setHideAyahsForStudent((prev) => {
+            if (prev !== state.hideAyahsForStudent) {
+              announce(
+                state.hideAyahsForStudent
+                  ? locale === 'ar'
+                    ? 'تم تفعيل وضع التسميع الغيبي وإخفاء الآيات'
+                    : 'Blind Hifz mode active, verses hidden'
+                  : locale === 'ar'
+                    ? 'تم تفعيل وضع القراءة وإظهار الآيات'
+                    : 'Reading mode active, verses visible',
+              );
+            }
+            return state.hideAyahsForStudent!;
+          });
+        }
+        if (state.revealedAyahs !== undefined) {
+          setRevealedAyahs(state.revealedAyahs);
+        }
+      }
+    };
+    const onNote = ({ note }: { sessionId: string; note: SessionNoteDTO }) => {
+      setNotes((prev) => {
+        if (prev.some((n) => n.id === note.id)) return prev;
+        const meta = getNoteCategoryMeta(note.category);
+        announce(
+          locale === 'ar'
+            ? `ملاحظة ${meta.ar} جديدة على الآية ${note.ayahNumber}: ${note.text}`
+            : `New ${meta.en} note on Ayah ${note.ayahNumber}: ${note.text}`,
+        );
+        return [...prev, note];
+      });
+    };
+
+    socket.on('session:updated', onUpdated);
+    socket.on('mushaf:sync', onMushaf);
+    socket.on('note:added', onNote);
+
+    return () => {
+      socket.emit('session:leave', { sessionId });
+      socket.off('session:updated', onUpdated);
+      socket.off('mushaf:sync', onMushaf);
+      socket.off('note:added', onNote);
+    };
+  }, [socket, sessionId]);
+
+  const syncAyah = (
+    nextSurah: number,
+    nextAyah: number,
+    nextHide = hideAyahsForStudent,
+    nextRevealed = revealedAyahs,
+  ) => {
+    setSurahNumber(nextSurah);
+    setActiveAyah(nextAyah);
+    setHideAyahsForStudent(nextHide);
+    setRevealedAyahs(nextRevealed);
+    socket?.emit('mushaf:sync', {
+      sessionId,
+      surahNumber: nextSurah,
+      activeAyah: nextAyah,
+      hideAyahsForStudent: nextHide,
+      revealedAyahs: nextRevealed,
+    } satisfies MushafSyncState);
+  };
+
+  const addNote = async (targetAyahNumber = activeAyah) => {
+    if (!noteText.trim() || !session) return;
+    const res = await api.addSessionNote(session.id, {
+      surahNumber,
+      ayahNumber: targetAyahNumber,
+      category: noteCategory,
+      text: noteText.trim(),
+    });
+    setNotes((prev) => (prev.some((n) => n.id === res.note.id) ? prev : [...prev, res.note]));
+    setNoteText('');
+    announce(
+      locale === 'ar'
+        ? `تم حفظ الملاحظة على الآية ${targetAyahNumber}`
+        : `Note saved for Ayah ${targetAyahNumber}`,
+    );
+  };
+
+  const toggleGoalStep = async (idx: number) => {
+    if (!session) return;
+    const nextSteps = goalSteps.map((st, i) =>
+      i === idx ? { ...st, completed: !st.completed } : st,
+    );
+    setGoalSteps(nextSteps);
+    const res = await api.updateSessionGoals(session.id, nextSteps);
+    setSession(res.session);
+    setGoalSteps(res.session.goalSteps);
+    setHideAyahsForStudent(res.hideAyahsForStudent);
+    setRevealedAyahs([]);
+  };
+
+  const endSession = async () => {
+    if (!session) return;
+    await api.completeSession(session.id, { surahNumber, ayahFrom: 1, ayahTo: activeAyah });
+    router.back();
+  };
+
+  if (loading || !session) {
+    return <ActivityIndicator color={Colors.emerald} style={{ marginTop: 60 }} />;
+  }
+
+  const surah = getSurahMeta(surahNumber);
+  const isTeacher = user?.id === session.teacherId;
+  const peerName = isTeacher ? session.student?.name : session.teacher?.name;
+  const activeGoal = getActiveGoalStep(goalSteps);
+  const sessionAccess = getSessionAccessState(session, nowMs);
+
+  if (
+    session.status === 'SCHEDULED' &&
+    !sessionAccess.canJoin &&
+    sessionAccess.reason === 'TOO_EARLY'
+  ) {
+    return (
+      <View style={styles.lockedScreen}>
+        <Text style={styles.lockedIcon}>🔒</Text>
+        <Text style={styles.lockedTitle}>
+          {locale === 'ar' ? 'لم يحن وقت الجلسة بعد' : "It's not lesson time yet"}
+        </Text>
+        <Text style={styles.lockedPeer}>
+          {peerName} — {locale === 'ar' ? `سورة ${surah.nameAr}` : `Surah ${surah.nameEn}`}
+        </Text>
+        <View style={styles.lockedBadge}>
+          <Text style={styles.lockedBadgeText}>
+            {locale === 'ar'
+              ? `المتبقي حتى وقت الجلسة: ${formatMinutesRemaining(sessionAccess.minutesUntilOpen, 'ar')}`
+              : `Time until lesson: ${formatMinutesRemaining(sessionAccess.minutesUntilOpen, 'en')}`}
+          </Text>
+        </View>
+        <Text style={styles.lockedDesc}>
+          {locale === 'ar'
+            ? 'الغرفة غير متاحة قبل موعد الدرس. تفتح الغرفة تلقائياً قبل وقت الجلسة بـ 5 دقائق.'
+            : 'The lesson room is closed until lesson time. It opens automatically 5 minutes before the lesson starts.'}
+        </Text>
+        <TouchableOpacity
+          accessibilityRole="button"
+          style={styles.lockedBackBtn}
+          onPress={() => router.back()}
+        >
+          <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 14 }}>
+            {locale === 'ar' ? 'رجوع' : 'Go Back'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={{ padding: 14, gap: 14 }}>
+      {/* Live Audio Banner */}
+      <View style={styles.callCard}>
+        <View>
+          <Text style={styles.roleTag}>
+            {isTeacher
+              ? locale === 'ar'
+                ? 'واجهة المعلم'
+                : 'Teacher View'
+              : locale === 'ar'
+                ? 'واجهة الطالب'
+                : 'Student View'}
+          </Text>
+          <Text style={styles.callTitle}>{peerName}</Text>
+          <Text style={styles.callSub}>
+            {locale === 'ar' ? `سورة ${surah.nameAr}` : `Surah ${surah.nameEn}`} • {session.status}
+          </Text>
+        </View>
+        <View style={styles.callActions}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={
+              micOn
+                ? locale === 'ar'
+                  ? 'كتم الميكروفون'
+                  : 'Mute microphone'
+                : locale === 'ar'
+                  ? 'تفعيل الميكروفون'
+                  : 'Unmute microphone'
+            }
+            accessibilityState={{ selected: !micOn }}
+            style={[styles.ctrlBtn, !micOn && { backgroundColor: Colors.danger }]}
+            onPress={() => {
+              const next = !micOn;
+              setMicOn(next);
+              announce(
+                next
+                  ? locale === 'ar'
+                    ? 'تم تفعيل الميكروفون'
+                    : 'Microphone unmuted'
+                  : locale === 'ar'
+                    ? 'تم كتم الميكروفون'
+                    : 'Microphone muted',
+              );
+            }}
+          >
+            <Text style={styles.ctrlText}>{micOn ? 'Mic ON' : 'Muted'}</Text>
+          </TouchableOpacity>
+          {isTeacher && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={
+                hideAyahsForStudent
+                  ? locale === 'ar'
+                    ? 'إظهار الآيات للطالب'
+                    : 'Reveal Ayahs to student'
+                  : locale === 'ar'
+                    ? 'إخفاء الآيات للطالب'
+                    : 'Hide Ayahs for student'
+              }
+              style={[styles.ctrlBtn, { backgroundColor: Colors.gold }]}
+              onPress={() =>
+                syncAyah(surahNumber, activeAyah, !hideAyahsForStudent, [])
+              }
+            >
+              <Text style={[styles.ctrlText, { color: Colors.emeraldDark }]}>
+                {hideAyahsForStudent
+                  ? locale === 'ar'
+                    ? 'إظهار الآيات للطالب'
+                    : 'Reveal Ayahs'
+                  : locale === 'ar'
+                    ? 'إخفاء الآيات للطالب'
+                    : 'Hide Ayahs'}
+              </Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={
+              isTeacher ? t(locale, 'endSession') : locale === 'ar' ? 'مغادرة الجلسة' : 'Leave session'
+            }
+            style={[styles.ctrlBtn, { backgroundColor: Colors.danger }]}
+            onPress={endSession}
+          >
+            <Text style={styles.ctrlText}>
+              {isTeacher ? t(locale, 'endSession') : locale === 'ar' ? 'مغادرة' : 'Leave'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {(goalSteps.length > 0 || session.studentGoal) && (
+        <View style={styles.goalCard}>
+          <Text style={styles.goalTitle}>
+            {isTeacher
+              ? locale === 'ar'
+                ? 'أهداف الجلسة بالترتيب (اضغط ✓ عند الإتمام):'
+                : 'Ordered Goals (Tap ✓ when done):'
+              : locale === 'ar'
+                ? 'خطة أهداف الجلسة بالترتيب:'
+                : 'Ordered Session Goals:'}
+          </Text>
+          {goalSteps.map((step, idx) => {
+            const isActive = activeGoal?.code === step.code && !step.completed;
+            return (
+              <TouchableOpacity
+                key={`${step.code}-${idx}`}
+                disabled={!isTeacher}
+                accessibilityRole={isTeacher ? 'checkbox' : 'text'}
+                accessibilityState={isTeacher ? { checked: step.completed } : undefined}
+                accessibilityLabel={`${locale === 'ar' ? step.labelAr : step.labelEn} — ${
+                  step.requiresHiddenMushaf
+                    ? locale === 'ar'
+                      ? 'إخفاء الآيات'
+                      : 'Hide Ayahs'
+                    : locale === 'ar'
+                      ? 'إظهار الآيات'
+                      : 'Show Ayahs'
+                }`}
+                onPress={() => toggleGoalStep(idx)}
+                style={[
+                  styles.goalStepRow,
+                  isActive && { borderColor: Colors.emerald, borderWidth: 1.5 },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.goalText,
+                    step.completed && { textDecorationLine: 'line-through', opacity: 0.6 },
+                  ]}
+                >
+                  {step.completed ? '✓' : `${idx + 1}.`}{' '}
+                  {locale === 'ar' ? step.labelAr : step.labelEn} (
+                  {step.requiresHiddenMushaf
+                    ? locale === 'ar'
+                      ? 'تختفي الآيات هنا'
+                      : 'Ayahs hidden'
+                    : locale === 'ar'
+                      ? 'تظهر الآيات هنا'
+                      : 'Ayahs shown'}
+                  )
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+          {session.studentGoal && <Text style={styles.goalSub}>{session.studentGoal}</Text>}
+        </View>
+      )}
+
+      {/* Synced Mushaf */}
+      <View style={styles.mushafCard}>
+        <Text style={styles.mushafHeader}>
+          {t(locale, 'mushafSynced')} — سورة {surah.nameAr}
+        </Text>
+        <Text style={styles.modeNote}>
+          {hideAyahsForStudent
+            ? locale === 'ar'
+              ? 'وضع التسميع الغيبي (تلقائي حسب الهدف — الإظهار بيد المعلم فقط)'
+              : 'Blind Hifz Mode (Teacher controls visibility)'
+            : locale === 'ar'
+              ? 'وضع القراءة (تلقائي حسب الهدف)'
+              : 'Reading Mode (Based on session goal)'}
+        </Text>
+
+        {ayahs.map((a) => {
+          const active = a.numberInSurah === activeAyah;
+          const isRevealed = revealedAyahs.includes(a.numberInSurah);
+          const hidden = !isTeacher && hideAyahsForStudent && !isRevealed;
+          const ayahNotes = notes.filter(
+            (n) => n.surahNumber === surahNumber && n.ayahNumber === a.numberInSurah,
+          );
+          return (
+            <View
+              key={a.numberInSurah}
+              style={[styles.ayahBox, active && styles.ayahBoxActive]}
+            >
+              {hidden ? (
+                <Text style={styles.hiddenPlaceholder}>
+                  {locale === 'ar'
+                    ? `آية ﴿${a.numberInSurah}﴾ — مخفية للتسميع الغيبي •••`
+                    : `Ayah ${a.numberInSurah} — Hidden for Hifz •••`}
+                </Text>
+              ) : (
+                <TouchableOpacity
+                  disabled={!isTeacher}
+                  accessibilityRole={isTeacher ? 'button' : 'text'}
+                  accessibilityLabel={
+                    isTeacher
+                      ? locale === 'ar'
+                        ? `الآية ${a.numberInSurah}: ${a.text} — اضغط لكتابة ملاحظة`
+                        : `Ayah ${a.numberInSurah}: ${a.text} — tap to write a note`
+                      : a.text
+                  }
+                  onPress={() => syncAyah(surahNumber, a.numberInSurah)}
+                >
+                  <Text style={styles.ayahText}>
+                    {a.text} ﴿{a.numberInSurah}﴾
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              {isTeacher && hideAyahsForStudent && (
+                <TouchableOpacity
+                  style={styles.hintBtn}
+                  onPress={() => {
+                    const next = isRevealed
+                      ? revealedAyahs.filter((x) => x !== a.numberInSurah)
+                      : [...revealedAyahs, a.numberInSurah];
+                    syncAyah(surahNumber, activeAyah, hideAyahsForStudent, next);
+                  }}
+                >
+                  <Text style={styles.hintBtnText}>
+                    {isRevealed
+                      ? locale === 'ar'
+                        ? 'إخفاء التلميح'
+                        : 'Hide Hint'
+                      : locale === 'ar'
+                        ? 'إظهار للطالب'
+                        : 'Show Hint'}
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              {ayahNotes.length > 0 && (
+                <View style={styles.inlineNotesList}>
+                  {ayahNotes.map((n) => {
+                    const meta = getNoteCategoryMeta(n.category);
+                    return (
+                      <View
+                        key={n.id}
+                        style={[styles.inlineNoteChip, { backgroundColor: meta.bg }]}
+                      >
+                        <Text style={{ color: meta.color, fontSize: 11, fontWeight: '700' }}>
+                          {meta[locale]}: {n.text}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+
+              {/* Inline Teacher Note Box directly under the tapped/selected Ayah */}
+              {isTeacher && active && (
+                <View style={styles.inlineComposer}>
+                  <Text style={styles.inlineComposerTitle}>
+                    {locale === 'ar'
+                      ? `اكتب ملاحظة على الآية ${a.numberInSurah}`
+                      : `Write a note on Ayah ${a.numberInSurah}`}
+                  </Text>
+                  <View style={styles.catRow}>
+                    {NOTE_CATEGORIES.map((c) => (
+                      <TouchableOpacity
+                        key={c.code}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: noteCategory === c.code }}
+                        onPress={() => setNoteCategory(c.code)}
+                        style={[
+                          styles.catPill,
+                          {
+                            backgroundColor: c.bg,
+                            opacity: noteCategory === c.code ? 1 : 0.6,
+                            borderWidth: noteCategory === c.code ? 1.5 : 0,
+                            borderColor: Colors.emerald,
+                          },
+                        ]}
+                      >
+                        <Text style={{ color: c.color, fontSize: 11, fontWeight: '700' }}>
+                          {c[locale]}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <View style={styles.inputRow}>
+                    <TextInput
+                      accessibilityLabel={
+                        locale === 'ar'
+                          ? `اكتب ملاحظة على الآية ${a.numberInSurah}`
+                          : `Write a note on Ayah ${a.numberInSurah}`
+                      }
+                      value={noteText}
+                      onChangeText={setNoteText}
+                      placeholder={
+                        locale === 'ar'
+                          ? `اكتب ملاحظة على الآية ${a.numberInSurah}...`
+                          : `Write a note on Ayah ${a.numberInSurah}...`
+                      }
+                      style={styles.input}
+                    />
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      style={styles.saveBtn}
+                      onPress={() => addNote(a.numberInSurah)}
+                    >
+                      <Text style={styles.ctrlText}>{t(locale, 'saveNote')}</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+            </View>
+          );
+        })}
+      </View>
+
+      {/* Role-specific Notes History Panel */}
+      <View style={styles.notesCard}>
+        <Text style={styles.sectionTitle}>
+          {isTeacher
+            ? locale === 'ar'
+              ? `ملاحظات الجلسة المحفوظة (${notes.length})`
+              : `Saved Session Notes (${notes.length})`
+            : locale === 'ar'
+              ? `ملاحظات المعلم المباشرة (${notes.length})`
+              : `Live Teacher Feedback (${notes.length})`}
+        </Text>
+
+        {notes.length === 0 ? (
+          <Text style={{ fontSize: 12, color: Colors.textSecondary }}>
+            {isTeacher
+              ? locale === 'ar'
+                ? 'اضغط على أي آية في المصحف لتكتب ملاحظتك تحتها مباشرة.'
+                : 'Tap any Ayah in the Mushaf to write a note right underneath it.'
+              : locale === 'ar'
+                ? 'ستظهر هنا ملاحظات المعلم لحظياً أثناء التسميع.'
+                : 'Your teacher’s live notes will appear here.'}
+          </Text>
+        ) : (
+          notes.map((n) => {
+            const meta = getNoteCategoryMeta(n.category);
+            return (
+              <View key={n.id} style={[styles.noteItem, { backgroundColor: meta.bg }]}>
+                <Text style={{ color: meta.color, fontWeight: '700', fontSize: 11 }}>
+                  {meta[locale]} • {t(locale, 'ayah')} {n.ayahNumber}
+                </Text>
+                <Text style={{ color: Colors.textPrimary, fontSize: 12, marginTop: 2 }}>
+                  {n.text}
+                </Text>
+              </View>
+            );
+          })
+        )}
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: Colors.parchment },
+  callCard: {
+    backgroundColor: Colors.emeraldDark,
+    borderRadius: 18,
+    padding: 16,
+    gap: 12,
+  },
+  roleTag: { color: Colors.gold, fontSize: 11, fontWeight: '800', marginBottom: 2 },
+  callTitle: { color: '#FFF', fontSize: 17, fontWeight: '800' },
+  callSub: { color: Colors.gold, fontSize: 12, marginTop: 2 },
+  callActions: { flexDirection: 'row', gap: 8 },
+  ctrlBtn: {
+    flex: 1,
+    minHeight: Colors.minTouchTarget,
+    justifyContent: 'center',
+    backgroundColor: Colors.emeraldLight,
+    paddingVertical: 10,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  ctrlText: { color: '#FFF', fontWeight: '700', fontSize: 12 },
+  goalCard: {
+    backgroundColor: Colors.goldSoft,
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: Colors.gold,
+  },
+  goalTitle: { fontSize: 12, fontWeight: '800', color: Colors.emeraldDark, marginBottom: 6 },
+  goalStepRow: {
+    minHeight: Colors.minTouchTarget,
+    justifyContent: 'center',
+    backgroundColor: '#FFF',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 6,
+  },
+  goalText: { fontSize: 12, fontWeight: '700', color: Colors.emeraldDark },
+  goalSub: { fontSize: 11, color: Colors.textSecondary, marginTop: 4 },
+  mushafCard: {
+    backgroundColor: '#FFF',
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: Colors.parchmentBorder,
+    gap: 8,
+  },
+  mushafHeader: { fontSize: 14, fontWeight: '800', color: Colors.emeraldDark, textAlign: 'center' },
+  modeNote: { fontSize: 11, color: Colors.textSecondary, textAlign: 'center', marginBottom: 4 },
+  ayahBox: {
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: Colors.parchment,
+  },
+  ayahBoxActive: {
+    backgroundColor: Colors.emeraldSoft,
+    borderWidth: 1.5,
+    borderColor: Colors.emerald,
+  },
+  ayahText: {
+    fontSize: 20,
+    lineHeight: 36,
+    textAlign: 'right',
+    color: Colors.emeraldDark,
+  },
+  hiddenPlaceholder: {
+    fontSize: 13,
+    textAlign: 'right',
+    color: Colors.textSecondary,
+    paddingVertical: 6,
+  },
+  hintBtn: {
+    marginTop: 6,
+    alignSelf: 'flex-start',
+    backgroundColor: Colors.emeraldSoft,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 99,
+  },
+  hintBtnText: { fontSize: 11, fontWeight: '700', color: Colors.emerald },
+  inlineNotesList: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 8,
+  },
+  inlineNoteChip: {
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  inlineComposer: {
+    marginTop: 10,
+    backgroundColor: '#FFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.emerald,
+    padding: 10,
+    gap: 8,
+  },
+  inlineComposerTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.emeraldDark,
+  },
+  notesCard: {
+    backgroundColor: '#FFF',
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: Colors.parchmentBorder,
+    gap: 10,
+  },
+  sectionTitle: { fontSize: 14, fontWeight: '700', color: Colors.emeraldDark },
+  catRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  catPill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99 },
+  inputRow: { flexDirection: 'row', gap: 8 },
+  input: {
+    flex: 1,
+    backgroundColor: Colors.parchment,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.parchmentBorder,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 13,
+  },
+  saveBtn: {
+    backgroundColor: Colors.emerald,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+  },
+  noteItem: { padding: 10, borderRadius: 10 },
+  lockedScreen: {
+    flex: 1,
+    backgroundColor: Colors.parchment,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    gap: 12,
+  },
+  lockedIcon: { fontSize: 40 },
+  lockedTitle: { fontSize: 20, fontWeight: '800', color: Colors.emeraldDark, textAlign: 'center' },
+  lockedPeer: { fontSize: 14, fontWeight: '700', color: Colors.emerald, textAlign: 'center' },
+  lockedBadge: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#D97706',
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  lockedBadgeText: { fontSize: 14, fontWeight: '800', color: '#92400E', textAlign: 'center' },
+  lockedDesc: { fontSize: 13, color: Colors.textSecondary, textAlign: 'center', lineHeight: 20 },
+  lockedBackBtn: {
+    marginTop: 8,
+    minHeight: Colors.minTouchTarget,
+    justifyContent: 'center',
+    backgroundColor: Colors.emerald,
+    borderRadius: 14,
+    paddingHorizontal: 28,
+    paddingVertical: 12,
+  },
+});

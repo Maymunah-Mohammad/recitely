@@ -1,0 +1,91 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-parchment: #faf8f3;
+  --emerald-primary: #0f5132;
+  --gold-accent: #c89b3c;
+  --focus-ring: #0f5132;
+}
+
+body {
+  background-color: var(--bg-parchment);
+  color: #111a16;
+  font-feature-settings: "kern" 1;
+}
+
+/* Built-in WCAG AA/AAA text contrast by default (no user toggle needed) */
+.text-stone-400,
+.text-stone-500 {
+  color: #4b5550;
+}
+
+.text-stone-600 {
+  color: #37413c;
+}
+
+.quran-text {
+  font-family: var(--font-amiri), 'Traditional Arabic', serif;
+  line-height: 2.35;
+}
+
+.islamic-pattern {
+  background-image: radial-gradient(rgba(15, 81, 50, 0.06) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* WCAG 2.4.7 & 2.4.11 High-Visibility Focus Indicator */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid #c89b3c;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(15, 81, 50, 0.25);
+}
+
+/* WCAG 2.4.1 Skip to Main Content Link */
+.skip-link {
+  position: fixed;
+  top: -100px;
+  inset-inline-start: 16px;
+  z-index: 100;
+  background-color: #062c1e;
+  color: #ffffff;
+  padding: 12px 20px;
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 14px;
+  border: 2px solid #d4ac53;
+  transition: top 0.15s ease;
+}
+
+.skip-link:focus {
+  top: 12px;
+}
+
+/* BBC Mobile & WCAG 2.5.8 Touch Target Minimum (>= 44x44px) */
+.touch-target {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* Automatic OS Preferences (No manual toggles needed) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  body {
+    background-color: #ffffff;
+    color: #000000;
+  }
+  :where(a, button, input, select, textarea) {
+    border-color: #062c1e !important;
+  }
+}

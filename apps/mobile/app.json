@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "Recitly",
+    "slug": "recitly",
+    "scheme": "recitly",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#FAF8F3",
+    "splash": {
+      "backgroundColor": "#0F5132"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.recitly.mobile",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Recitly needs microphone access for live 1-on-1 Quran recitation sessions.",
+        "NSCameraUsageDescription": "Recitly optionally uses camera access for video Quran recitation sessions."
+      }
+    },
+    "android": {
+      "package": "app.recitly.mobile",
+      "permissions": ["RECORD_AUDIO", "CAMERA"]
+    },
+    "plugins": ["expo-router"],
+    "extra": {
+      "apiUrl": "http://localhost:4000"
+    }
+  }
+}

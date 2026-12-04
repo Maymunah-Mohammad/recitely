@@ -1,0 +1,312 @@
+import { PrismaClient } from '@prisma/client';
+import {
+  parseGoalStepsFromText,
+  type AvailabilitySlotDTO,
+  type BookingNoticeUnit,
+  type Gender,
+  type LanguageCode,
+  type Locale,
+  type NoteCategory,
+  type ReviewDTO,
+  type RiwayahCode,
+  type Role,
+  type SessionDTO,
+  type SessionGoalStepDTO,
+  type SessionMode,
+  type SessionNoteDTO,
+  type SessionStatus,
+  type SessionType,
+  type SpecialtyCode,
+  type TeacherCardDTO,
+  type TeacherProfileDTO,
+  type UserDTO,
+} from '@recitly/shared';
+
+export const prisma = new PrismaClient();
+
+export async function getBusyTeacherIds(teacherIds?: string[]): Promise<Set<string>> {
+  const active = await prisma.session.findMany({
+    where: {
+      status: { in: ['ACTIVE', 'RINGING'] },
+      ...(teacherIds ? { teacherId: { in: teacherIds } } : {}),
+    },
+    select: { teacherId: true },
+  });
+  return new Set(active.map((s) => s.teacherId));
+}
+
+function parseJsonArray<T extends string>(raw: string | null | undefined, fallback: T[]): T[] {
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function serializeTeacherProfile(
+  profile: {
+    id: string;
+    userId: string;
+    headlineAr: string;
+    headlineEn: string;
+    bioAr: string;
+    bioEn: string;
+    country: string;
+    yearsExperience: number;
+    hasIjazah: boolean;
+    ijazahDetails: string | null;
+    riwayatJson: string;
+    specialtiesJson: string;
+    spokenLanguagesJson: string;
+    isOnline: boolean;
+    isVerified: boolean;
+    ratingAvg: number;
+    reviewCount: number;
+    totalSessions: number;
+    bookingNoticeValue: number;
+    bookingNoticeUnit: string;
+    availabilitySlots?: Array<{
+      id: string;
+      dayOfWeek: number;
+      startTime: string;
+      endTime: string;
+      timezone: string;
+    }>;
+  },
+  isInActiveSession = false,
+): TeacherProfileDTO {
+  const spokenLanguages = parseJsonArray<LanguageCode>(profile.spokenLanguagesJson, []);
+  return {
+    id: profile.id,
+    userId: profile.userId,
+    headlineAr: profile.headlineAr,
+    headlineEn: profile.headlineEn,
+    bioAr: profile.bioAr,
+    bioEn: profile.bioEn,
+    country: profile.country,
+    yearsExperience: profile.yearsExperience,
+    hasIjazah: profile.hasIjazah,
+    ijazahDetails: profile.ijazahDetails,
+    riwayat: parseJsonArray<RiwayahCode>(profile.riwayatJson, ['HAFS']),
+    specialties: parseJsonArray<SpecialtyCode>(profile.specialtiesJson, ['TILAWAH_CORRECTION']),
+    spokenLanguages,
+    isActivated: spokenLanguages.length > 0,
+    isOnline: profile.isOnline,
+    isInActiveSession,
+    isVerified: profile.isVerified,
+    ratingAvg: Number(profile.ratingAvg.toFixed(2)),
+    reviewCount: profile.reviewCount,
+    totalSessions: profile.totalSessions,
+    bookingNoticeValue: profile.bookingNoticeValue ?? 2,
+    bookingNoticeUnit: (profile.bookingNoticeUnit === 'MINUTES' ||
+    profile.bookingNoticeUnit === 'DAYS'
+      ? profile.bookingNoticeUnit
+      : 'HOURS') as BookingNoticeUnit,
+    availabilitySlots: profile.availabilitySlots?.map(
+      (s): AvailabilitySlotDTO => ({
+        id: s.id,
+        dayOfWeek: s.dayOfWeek,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        timezone: s.timezone,
+      }),
+    ),
+  };
+}
+
+export function serializeUser(
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    gender: string;
+    preferredLocale: string;
+    spokenLanguagesJson?: string;
+    avatarUrl: string | null;
+    teacherProfile?: Parameters<typeof serializeTeacherProfile>[0] | null;
+  },
+  isInActiveSession = false,
+): UserDTO {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role as Role,
+    gender: user.gender as Gender,
+    preferredLocale: (user.preferredLocale === 'en' ? 'en' : 'ar') as Locale,
+    spokenLanguages: parseJsonArray<LanguageCode>(user.spokenLanguagesJson, ['ar']),
+    avatarUrl: user.avatarUrl,
+    teacherProfile: user.teacherProfile
+      ? serializeTeacherProfile(user.teacherProfile, isInActiveSession)
+      : null,
+  };
+}
+
+export function serializeTeacherCard(
+  user: {
+    id: string;
+    name: string;
+    gender: string;
+    avatarUrl: string | null;
+    teacherProfile: Parameters<typeof serializeTeacherProfile>[0];
+    reviewsReceived?: Array<{
+      id: string;
+      sessionId: string;
+      studentId: string;
+      teacherId: string;
+      rating: number;
+      comment: string;
+      createdAt: Date;
+      student?: { name: string };
+    }>;
+  },
+  isInActiveSession = false,
+): TeacherCardDTO {
+  return {
+    id: user.id,
+    name: user.name,
+    gender: user.gender as Gender,
+    avatarUrl: user.avatarUrl,
+    profile: serializeTeacherProfile(user.teacherProfile, isInActiveSession),
+    reviews: user.reviewsReceived?.map(
+      (r): ReviewDTO => ({
+        id: r.id,
+        sessionId: r.sessionId,
+        studentId: r.studentId,
+        studentName: r.student?.name,
+        teacherId: r.teacherId,
+        rating: r.rating,
+        comment: r.comment,
+        createdAt: r.createdAt.toISOString(),
+      }),
+    ),
+  };
+}
+
+export function serializeNote(note: {
+  id: string;
+  sessionId: string;
+  authorId: string;
+  surahNumber: number;
+  ayahNumber: number;
+  category: string;
+  text: string;
+  createdAt: Date;
+}): SessionNoteDTO {
+  return {
+    id: note.id,
+    sessionId: note.sessionId,
+    authorId: note.authorId,
+    surahNumber: note.surahNumber,
+    ayahNumber: note.ayahNumber,
+    category: note.category as NoteCategory,
+    text: note.text,
+    createdAt: note.createdAt.toISOString(),
+  };
+}
+
+export function serializeSession(session: {
+  id: string;
+  type: string;
+  mode: string;
+  status: string;
+  studentId: string;
+  teacherId: string;
+  scheduledAt: Date | null;
+  startedAt: Date | null;
+  endedAt: Date | null;
+  durationMinutes: number;
+  surahNumber: number;
+  ayahFrom: number;
+  ayahTo: number | null;
+  studentGoal: string | null;
+  goalStepsJson?: string | null;
+  teacherSummary: string | null;
+  nextHomework: string | null;
+  createdAt: Date;
+  student?: { id: string; name: string; gender: string; avatarUrl: string | null };
+  teacher?: {
+    id: string;
+    name: string;
+    gender: string;
+    avatarUrl: string | null;
+    teacherProfile?: Parameters<typeof serializeTeacherProfile>[0] | null;
+  };
+  notes?: Parameters<typeof serializeNote>[0][];
+  review?: {
+    id: string;
+    sessionId: string;
+    studentId: string;
+    teacherId: string;
+    rating: number;
+    comment: string;
+    createdAt: Date;
+  } | null;
+}): SessionDTO {
+  return {
+    id: session.id,
+    type: session.type as SessionType,
+    mode: session.mode as SessionMode,
+    status: session.status as SessionStatus,
+    studentId: session.studentId,
+    teacherId: session.teacherId,
+    student: session.student
+      ? {
+          id: session.student.id,
+          name: session.student.name,
+          gender: session.student.gender as Gender,
+          avatarUrl: session.student.avatarUrl,
+        }
+      : undefined,
+    teacher: session.teacher
+      ? {
+          id: session.teacher.id,
+          name: session.teacher.name,
+          gender: session.teacher.gender as Gender,
+          avatarUrl: session.teacher.avatarUrl,
+          teacherProfile: session.teacher.teacherProfile
+            ? serializeTeacherProfile(session.teacher.teacherProfile)
+            : null,
+        }
+      : undefined,
+    scheduledAt: session.scheduledAt ? session.scheduledAt.toISOString() : null,
+    startedAt: session.startedAt ? session.startedAt.toISOString() : null,
+    endedAt: session.endedAt ? session.endedAt.toISOString() : null,
+    durationMinutes: session.durationMinutes,
+    surahNumber: session.surahNumber,
+    ayahFrom: session.ayahFrom,
+    ayahTo: session.ayahTo,
+    studentGoal: session.studentGoal,
+    goalSteps: (() => {
+      if (session.goalStepsJson) {
+        try {
+          const parsed = JSON.parse(session.goalStepsJson);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed as SessionGoalStepDTO[];
+          }
+        } catch {
+          // fallback below
+        }
+      }
+      return parseGoalStepsFromText(session.studentGoal);
+    })(),
+    teacherSummary: session.teacherSummary,
+    nextHomework: session.nextHomework,
+    notes: session.notes?.map(serializeNote),
+    review: session.review
+      ? {
+          id: session.review.id,
+          sessionId: session.review.sessionId,
+          studentId: session.review.studentId,
+          teacherId: session.review.teacherId,
+          rating: session.review.rating,
+          comment: session.review.comment,
+          createdAt: session.review.createdAt.toISOString(),
+        }
+      : null,
+    createdAt: session.createdAt.toISOString(),
+  };
+}

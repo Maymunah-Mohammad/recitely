@@ -1,0 +1,120 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String          @id @default(cuid())
+  name            String
+  email           String          @unique
+  passwordHash    String
+  role            String          @default("STUDENT") // STUDENT | TEACHER | ADMIN
+  gender              String          @default("MALE") // MALE | FEMALE
+  preferredLocale     String          @default("ar") // ar | en
+  spokenLanguagesJson String          @default("[\"ar\"]")
+  avatarUrl           String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  teacherProfile  TeacherProfile?
+  studentSessions Session[]       @relation("StudentSessions")
+  teacherSessions Session[]       @relation("TeacherSessions")
+  sessionNotes    SessionNote[]
+  reviewsGiven    Review[]        @relation("StudentReviews")
+  reviewsReceived Review[]        @relation("TeacherReviews")
+}
+
+model TeacherProfile {
+  id                  String             @id @default(cuid())
+  userId              String             @unique
+  user                User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  headlineAr          String             @default("")
+  headlineEn          String             @default("")
+  bioAr               String             @default("")
+  bioEn               String             @default("")
+  country             String             @default("السعودية")
+  yearsExperience     Int                @default(3)
+  hasIjazah           Boolean            @default(false)
+  ijazahDetails       String?
+  riwayatJson         String             @default("[\"HAFS\"]")
+  specialtiesJson     String             @default("[\"TILAWAH_CORRECTION\",\"HIFZ_TASMEE\"]")
+  spokenLanguagesJson String             @default("[]")
+  isOnline            Boolean            @default(false)
+  isVerified          Boolean            @default(true)
+  ratingAvg           Float              @default(5.0)
+  reviewCount         Int                @default(0)
+  totalSessions       Int                @default(0)
+  bookingNoticeValue  Int                @default(2)
+  bookingNoticeUnit   String             @default("HOURS") // MINUTES | HOURS | DAYS
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  availabilitySlots   AvailabilitySlot[]
+}
+
+model AvailabilitySlot {
+  id               String         @id @default(cuid())
+  teacherProfileId String
+  teacherProfile   TeacherProfile @relation(fields: [teacherProfileId], references: [id], onDelete: Cascade)
+  dayOfWeek        Int            // 0..6
+  startTime        String         // HH:mm
+  endTime          String         // HH:mm
+  timezone         String         @default("Asia/Riyadh")
+}
+
+model Session {
+  id              String        @id @default(cuid())
+  type            String        @default("INSTANT") // INSTANT | SCHEDULED
+  mode            String        @default("AUDIO") // AUDIO | VIDEO
+  status          String        @default("RINGING") // RINGING | SCHEDULED | ACTIVE | COMPLETED | CANCELLED | DECLINED
+  studentId       String
+  student         User          @relation("StudentSessions", fields: [studentId], references: [id], onDelete: Cascade)
+  teacherId       String
+  teacher         User          @relation("TeacherSessions", fields: [teacherId], references: [id], onDelete: Cascade)
+  scheduledAt     DateTime?
+  startedAt       DateTime?
+  endedAt         DateTime?
+  durationMinutes Int           @default(20)
+  surahNumber     Int           @default(1)
+  ayahFrom        Int           @default(1)
+  ayahTo          Int?
+  studentGoal     String?
+  goalStepsJson   String?
+  teacherSummary  String?
+  nextHomework    String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  notes           SessionNote[]
+  review          Review?
+}
+
+model SessionNote {
+  id          String   @id @default(cuid())
+  sessionId   String
+  session     Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  authorId    String
+  author      User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  surahNumber Int
+  ayahNumber  Int
+  category    String   @default("TAJWEED") // HIFZ | TAJWEED | TASHKEEL | GENERAL
+  text        String
+  createdAt   DateTime @default(now())
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  sessionId String   @unique
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  studentId String
+  student   User     @relation("StudentReviews", fields: [studentId], references: [id], onDelete: Cascade)
+  teacherId String
+  teacher   User     @relation("TeacherReviews", fields: [teacherId], references: [id], onDelete: Cascade)
+  rating    Int
+  comment   String   @default("")
+  createdAt DateTime @default(now())
+}

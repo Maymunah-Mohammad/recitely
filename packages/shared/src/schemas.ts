@@ -1,0 +1,141 @@
+import { z } from 'zod';
+
+export const roleEnum = z.enum(['STUDENT', 'TEACHER']);
+export const genderEnum = z.enum(['MALE', 'FEMALE']);
+export const localeEnum = z.enum(['ar', 'en']);
+
+export const riwayahEnum = z.enum([
+  'HAFS',
+  'WARSH',
+  'QALUN',
+  'SHUBAH',
+  'DURI',
+  'SUSI',
+  'KHALAF',
+]);
+
+export const specialtyEnum = z.enum([
+  'TILAWAH_CORRECTION',
+  'HIFZ_TASMEE',
+  'TAJWEED',
+  'IJAZAH',
+  'KIDS',
+  'BEGINNERS',
+]);
+
+export const languageEnum = z.enum(['ar', 'en', 'fr', 'es', 'pt', 'ru', 'el', 'ur', 'tr', 'id', 'ms']);
+
+export const sessionTypeEnum = z.enum(['INSTANT', 'SCHEDULED']);
+export const sessionModeEnum = z.enum(['AUDIO', 'VIDEO']);
+export const noteCategoryEnum = z.enum(['HIFZ', 'TAJWEED', 'TASHKEEL', 'GENERAL']);
+export const bookingNoticeUnitEnum = z.enum(['MINUTES', 'HOURS', 'DAYS']);
+
+export const registerSchema = z
+  .object({
+    name: z.string().min(2).max(80),
+    email: z.string().email(),
+    password: z.string().min(6).max(100),
+    role: roleEnum.default('STUDENT'),
+    gender: genderEnum.default('MALE'),
+    preferredLocale: localeEnum.default('ar'),
+    // Languages spoken by student, or accepted student languages for teacher (required for teacher)
+    spokenLanguages: z.array(languageEnum).optional(),
+    // Optional teacher onboarding fields
+    country: z.string().max(60).optional(),
+    hasIjazah: z.boolean().optional(),
+    ijazahDetails: z.string().max(300).optional(),
+    riwayat: z.array(riwayahEnum).optional(),
+    specialties: z.array(specialtyEnum).optional(),
+    bioAr: z.string().max(600).optional(),
+    bioEn: z.string().max(600).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.role === 'TEACHER' && (!data.spokenLanguages || data.spokenLanguages.length === 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['spokenLanguages'],
+        message: 'يجب تحديد لغة واحدة على الأقل تقبلها من الطلاب قبل إنشاء وتفعيل صفحة المعلم',
+      });
+    }
+  });
+
+export const updateUserLanguagesSchema = z.object({
+  spokenLanguages: z.array(languageEnum).min(1),
+});
+
+export const loginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(1),
+});
+
+export const updateTeacherProfileSchema = z.object({
+  headlineAr: z.string().max(140).optional(),
+  headlineEn: z.string().max(140).optional(),
+  bioAr: z.string().max(800).optional(),
+  bioEn: z.string().max(800).optional(),
+  country: z.string().max(60).optional(),
+  yearsExperience: z.number().int().min(0).max(60).optional(),
+  hasIjazah: z.boolean().optional(),
+  ijazahDetails: z.string().max(300).nullable().optional(),
+  riwayat: z.array(riwayahEnum).min(1).optional(),
+  specialties: z.array(specialtyEnum).min(1).optional(),
+  spokenLanguages: z.array(languageEnum).min(1).optional(),
+  bookingNoticeValue: z.number().int().min(0).max(365).optional(),
+  bookingNoticeUnit: bookingNoticeUnitEnum.optional(),
+});
+
+export const availabilitySlotsSchema = z.object({
+  slots: z.array(
+    z.object({
+      dayOfWeek: z.number().int().min(0).max(6),
+      startTime: z.string().regex(/^\d{2}:\d{2}$/),
+      endTime: z.string().regex(/^\d{2}:\d{2}$/),
+      timezone: z.string().default('Asia/Riyadh'),
+    }),
+  ),
+});
+
+export const sessionGoalStepSchema = z.object({
+  code: z.string().min(1),
+  labelAr: z.string().min(1),
+  labelEn: z.string().min(1),
+  requiresHiddenMushaf: z.boolean(),
+  completed: z.boolean(),
+});
+
+export const createSessionSchema = z.object({
+  teacherId: z.string().min(1),
+  type: sessionTypeEnum,
+  mode: sessionModeEnum.default('AUDIO'),
+  scheduledAt: z.string().datetime().optional(),
+  durationMinutes: z.number().int().min(10).max(90).default(20),
+  surahNumber: z.number().int().min(1).max(114).default(1),
+  ayahFrom: z.number().int().min(1).default(1),
+  ayahTo: z.number().int().min(1).optional(),
+  studentGoal: z.string().max(300).optional(),
+  goalCodes: z.array(z.string()).optional(),
+});
+
+export const updateSessionGoalsSchema = z.object({
+  goalSteps: z.array(sessionGoalStepSchema),
+});
+
+export const createNoteSchema = z.object({
+  surahNumber: z.number().int().min(1).max(114),
+  ayahNumber: z.number().int().min(1),
+  category: noteCategoryEnum,
+  text: z.string().min(1).max(400),
+});
+
+export const completeSessionSchema = z.object({
+  surahNumber: z.number().int().min(1).max(114).optional(),
+  ayahFrom: z.number().int().min(1).optional(),
+  ayahTo: z.number().int().min(1).optional(),
+  teacherSummary: z.string().max(1000).optional(),
+  nextHomework: z.string().max(400).optional(),
+});
+
+export const createReviewSchema = z.object({
+  rating: z.number().int().min(1).max(5),
+  comment: z.string().max(500).default(''),
+});
