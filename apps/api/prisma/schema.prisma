@@ -101,6 +101,7 @@ model Session {
   goalStepsJson   String?
   teacherSummary  String?
   nextHomework    String?
+  tajweedErrorsJson String?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 

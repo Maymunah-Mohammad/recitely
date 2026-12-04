@@ -26,7 +26,40 @@ export const specialtyEnum = z.enum([
   'BEGINNERS',
 ]);
 
-export const languageEnum = z.enum(['ar', 'en', 'fr', 'es', 'pt', 'ru', 'el', 'ur', 'tr', 'id', 'ms']);
+export const languageEnum = z.enum([
+  'ar',
+  'en',
+  'fr',
+  'es',
+  'pt',
+  'ru',
+  'el',
+  'ja',
+  'zh',
+  'ko',
+  'ur',
+  'tr',
+  'id',
+  'ms',
+]);
+
+export const tajweedRuleEnum = z.enum([
+  'GHUNNAH',
+  'MADD_LAZIM',
+  'MADD_TABII',
+  'QALQALAH',
+  'IKHFA',
+  'IDGHAM',
+  'IZHAR',
+  'TAFKHIM_TARQIQ',
+  'MAKHARIJ',
+  'WAQF_IBTIDA',
+]);
+
+export const sessionTajweedEntrySchema = z.object({
+  ruleCode: tajweedRuleEnum,
+  count: z.number().int().min(1).max(20).default(1),
+});
 
 export const sessionTypeEnum = z.enum(['INSTANT', 'SCHEDULED']);
 export const sessionModeEnum = z.enum(['AUDIO', 'VIDEO']);
@@ -200,6 +233,7 @@ export const completeSessionSchema = z.object({
   ayahTo: z.number().int().min(1).optional(),
   teacherSummary: z.string().max(1000).optional(),
   nextHomework: z.string().max(400).optional(),
+  tajweedErrors: z.array(sessionTajweedEntrySchema).max(15).optional(),
 });
 
 export const createReviewSchema = z.object({

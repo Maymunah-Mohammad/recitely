@@ -13,8 +13,10 @@ import {
   getNoteCategoryMeta,
   getSessionAccessState,
   getSurahMeta,
+  getTajweedRuleMeta,
   t,
   type SessionDTO,
+  type StudentTajweedMapDTO,
 } from '@recitly/shared';
 import { useMobileApp } from '@/context';
 import { Colors } from '@/theme';
@@ -23,6 +25,7 @@ export default function SessionsScreen() {
   const { locale, user, api, socket } = useMobileApp();
   const router = useRouter();
   const [sessions, setSessions] = useState<SessionDTO[]>([]);
+  const [tajweedMap, setTajweedMap] = useState<StudentTajweedMapDTO | null>(null);
   const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>('upcoming');
   const [loading, setLoading] = useState(true);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -39,8 +42,12 @@ export default function SessionsScreen() {
     }
     setLoading(true);
     try {
-      const res = await api.listMySessions();
+      const [res, mapRes] = await Promise.all([
+        api.listMySessions(),
+        api.getMyTajweedMap().catch(() => null),
+      ]);
       setSessions(res.sessions);
+      if (mapRes) setTajweedMap(mapRes);
     } finally {
       setLoading(false);
     }
@@ -82,6 +89,28 @@ export default function SessionsScreen() {
 
   return (
     <View style={styles.container}>
+      {tajweedMap && tajweedMap.topThreeRules.length > 0 && (
+        <View style={styles.tajweedCard}>
+          <Text style={styles.tajweedTitle}>
+            {locale === 'ar'
+              ? 'خريطة أخطاء التجويد (أكثر 3 أحكام للتدريب)'
+              : 'Personal Tajweed Map (Top 3 Focus Rules)'}
+          </Text>
+          <View style={styles.tajweedRow}>
+            {tajweedMap.topThreeRules.map((r, i) => {
+              const m = getTajweedRuleMeta(r.ruleCode);
+              return (
+                <View key={r.ruleCode} style={[styles.tajweedPill, { backgroundColor: m.bg }]}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: m.color }}>
+                    {i + 1}. {m[locale]} ({r.totalCount})
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      )}
+
       <View style={styles.tabBar} accessibilityRole="tablist">
         <TouchableOpacity
           accessibilityRole="tab"
@@ -303,4 +332,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   emptySub: { fontSize: 13, color: Colors.textSecondary },
+  tajweedCard: {
+    backgroundColor: '#FFF',
+    marginHorizontal: 14,
+    marginTop: 12,
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: Colors.emerald,
+    gap: 8,
+  },
+  tajweedTitle: { fontSize: 12, fontWeight: '800', color: Colors.emeraldDark },
+  tajweedRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  tajweedPill: { borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4 },
 });

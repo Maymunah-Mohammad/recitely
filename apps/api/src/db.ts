@@ -16,6 +16,7 @@ import {
   type SessionMode,
   type SessionNoteDTO,
   type SessionStatus,
+  type SessionTajweedEntryDTO,
   type SessionType,
   type SpecialtyCode,
   type TeacherCardDTO,
@@ -260,6 +261,7 @@ export function serializeSession(session: {
   goalStepsJson?: string | null;
   teacherSummary: string | null;
   nextHomework: string | null;
+  tajweedErrorsJson?: string | null;
   createdAt: Date;
   student?: { id: string; name: string; gender: string; avatarUrl: string | null };
   teacher?: {
@@ -330,6 +332,15 @@ export function serializeSession(session: {
     })(),
     teacherSummary: session.teacherSummary,
     nextHomework: session.nextHomework,
+    tajweedErrors: (() => {
+      if (!session.tajweedErrorsJson) return [];
+      try {
+        const parsed = JSON.parse(session.tajweedErrorsJson);
+        return Array.isArray(parsed) ? (parsed as SessionTajweedEntryDTO[]) : [];
+      } catch {
+        return [];
+      }
+    })(),
     notes: session.notes?.map(serializeNote),
     review: session.review
       ? {

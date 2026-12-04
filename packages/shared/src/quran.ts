@@ -6,6 +6,7 @@ import type {
   RiwayahCode,
   SessionGoalStepDTO,
   SpecialtyCode,
+  TajweedRuleCode,
 } from './types';
 
 export interface SurahMeta {
@@ -81,6 +82,9 @@ export const COUNTRIES_LIST: Array<{ ar: string; en: string }> = [
   { ar: 'النرويج', en: 'Norway' },
   { ar: 'روسيا', en: 'Russia' },
   { ar: 'اليونان', en: 'Greece' },
+  { ar: 'اليابان', en: 'Japan' },
+  { ar: 'الصين', en: 'China' },
+  { ar: 'كوريا الجنوبية', en: 'South Korea' },
   { ar: 'البرازيل', en: 'Brazil' },
   { ar: 'جنوب أفريقيا', en: 'South Africa' },
   { ar: 'دولة أخرى', en: 'Other Country' },
@@ -103,11 +107,45 @@ export const LANGUAGES_LIST: Array<{ code: LanguageCode; ar: string; en: string 
   { code: 'pt', ar: 'البرتغالية', en: 'Portuguese' },
   { code: 'ru', ar: 'الروسية', en: 'Russian' },
   { code: 'el', ar: 'اليونانية', en: 'Greek' },
+  { code: 'ja', ar: 'اليابانية', en: 'Japanese' },
+  { code: 'zh', ar: 'الصينية', en: 'Chinese' },
+  { code: 'ko', ar: 'الكورية', en: 'Korean' },
   { code: 'ur', ar: 'الأردية', en: 'Urdu' },
   { code: 'tr', ar: 'التركية', en: 'Turkish' },
   { code: 'id', ar: 'الإندونيسية', en: 'Indonesian' },
   { code: 'ms', ar: 'الملايوية', en: 'Malay' },
 ];
+
+export const TAJWEED_RULES_LIST: Array<{
+  code: TajweedRuleCode;
+  ar: string;
+  en: string;
+  color: string;
+  bg: string;
+}> = [
+  { code: 'GHUNNAH', ar: 'الغنّة', en: 'Ghunnah', color: '#065F46', bg: '#D1FAE5' },
+  { code: 'MADD_LAZIM', ar: 'المد اللازم والفرعي', en: 'Madd Lazim / Secondary', color: '#92400E', bg: '#FEF3C7' },
+  { code: 'MADD_TABII', ar: 'المد الطبيعي', en: 'Natural Madd', color: '#B45309', bg: '#FFEDD5' },
+  { code: 'QALQALAH', ar: 'القلقلة', en: 'Qalqalah', color: '#3730A3', bg: '#E0E7FF' },
+  { code: 'IKHFA', ar: 'الإخفاء', en: 'Ikhfa', color: '#6B21A8', bg: '#F3E8FF' },
+  { code: 'IDGHAM', ar: 'الإدغام', en: 'Idgham', color: '#155E75', bg: '#CFFAFE' },
+  { code: 'IZHAR', ar: 'الإظهار', en: 'Izhar', color: '#1E40AF', bg: '#DBEAFE' },
+  { code: 'TAFKHIM_TARQIQ', ar: 'التفخيم والترقيق', en: 'Heavy & Light Letters', color: '#9A3412', bg: '#FEE2E2' },
+  { code: 'MAKHARIJ', ar: 'مخارج الحروف', en: 'Articulation Points', color: '#831843', bg: '#FCE7F3' },
+  { code: 'WAQF_IBTIDA', ar: 'الوقف والابتداء', en: 'Stopping & Starting', color: '#3F6212', bg: '#ECFCCB' },
+];
+
+export function getTajweedRuleMeta(code: TajweedRuleCode | string) {
+  return (
+    TAJWEED_RULES_LIST.find((r) => r.code === code) ?? {
+      code: 'GHUNNAH' as TajweedRuleCode,
+      ar: String(code),
+      en: String(code),
+      color: '#065F46',
+      bg: '#D1FAE5',
+    }
+  );
+}
 
 export const NOTE_CATEGORIES: Array<{
   code: NoteCategory;

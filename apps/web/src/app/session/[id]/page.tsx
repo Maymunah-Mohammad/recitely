@@ -41,6 +41,7 @@ import {
   REPORT_REASONS_LIST,
   shouldHideMushafForSteps,
   SURAHS,
+  TAJWEED_RULES_LIST,
   t,
   type AyahItem,
   type MushafSyncState,
@@ -50,6 +51,7 @@ import {
   type SessionDTO,
   type SessionGoalStepDTO,
   type SessionNoteDTO,
+  type TajweedRuleCode,
 } from '@recitly/shared';
 import { useApp } from '@/lib/context';
 
@@ -120,11 +122,12 @@ export default function SessionRoomPage() {
     hideAyahsRef.current = hideAyahsForStudent;
   }, [hideAyahsForStudent]);
 
-  // Teacher End Session Report Modal
+  // Teacher End Session Report Modal (10-Second Post-Session Card + Tajweed Map tags)
   const [showEndModal, setShowEndModal] = useState(false);
   const [ayahTo, setAyahTo] = useState<number>(7);
   const [teacherSummary, setTeacherSummary] = useState('');
   const [nextHomework, setNextHomework] = useState('');
+  const [tajweedCounts, setTajweedCounts] = useState<Partial<Record<TajweedRuleCode, number>>>({});
 
   // Student Leave & Rating Modal
   const [studentRating, setStudentRating] = useState<number>(5);
@@ -706,14 +709,33 @@ export default function SessionRoomPage() {
     }
   };
 
+  const toggleTajweedRule = (code: TajweedRuleCode, delta?: number) => {
+    setTajweedCounts((prev) => {
+      const current = prev[code] ?? 0;
+      const next = delta !== undefined ? current + delta : current > 0 ? 0 : 1;
+      const copy = { ...prev };
+      if (next <= 0) {
+        delete copy[code];
+      } else {
+        copy[code] = Math.min(20, next);
+      }
+      return copy;
+    });
+  };
+
   const handleTeacherCompleteSession = async () => {
     if (!session) return;
+    const tajweedErrors = (Object.entries(tajweedCounts) as Array<[TajweedRuleCode, number]>)
+      .filter(([, count]) => count > 0)
+      .map(([ruleCode, count]) => ({ ruleCode, count }));
+
     await api.completeSession(session.id, {
       surahNumber,
       ayahFrom: session.ayahFrom || 1,
       ayahTo,
       teacherSummary: teacherSummary.trim() || undefined,
       nextHomework: nextHomework.trim() || undefined,
+      tajweedErrors,
     });
     setShowEndModal(false);
     router.push('/teacher');
@@ -1985,7 +2007,7 @@ export default function SessionRoomPage() {
               role="dialog"
               aria-modal="true"
               aria-labelledby="end-session-dialog-title"
-              className="w-full max-w-md rounded-2xl border border-parchment-300 bg-white p-6 shadow-2xl"
+              className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-parchment-300 bg-white p-6 shadow-2xl"
             >
               <div className="flex items-center gap-2 text-emerald-950">
                 <CheckCircle2 aria-hidden="true" className="h-5 w-5 text-emerald-700" />
@@ -1994,7 +2016,75 @@ export default function SessionRoomPage() {
                 </h2>
               </div>
 
-              <div className="mt-4 space-y-3">
+              <div className="mt-4 space-y-3.5">
+                {/* 10-Second Post-Session Tajweed Rule Tagger (auto-generates Student's Personal Tajweed Error Map) */}
+                <div className="rounded-2xl border border-emerald-800/20 bg-emerald-50/60 p-3.5">
+                  <p className="text-xs font-bold text-emerald-950">
+                    {locale === 'ar'
+                      ? '⚡ بطاقة ما بعد الجلسة السريعة (10 ثوانٍ) — أحكام التجويد التي تحتاج تدريباً'
+                      : '⚡ 10-Second Post-Session Card — Tajweed Rules to Practice'}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-stone-600">
+                    {locale === 'ar'
+                      ? 'اضغط على أي حكم أخطأ فيه الطالب لتُحدَّث خريطة أخطاء التجويد الشخصية في حسابه تلقائياً.'
+                      : 'Tap any rule the student struggled with to auto-update their Personal Tajweed Error Map.'}
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {TAJWEED_RULES_LIST.map((rule) => {
+                      const count = tajweedCounts[rule.code] ?? 0;
+                      const active = count > 0;
+                      return (
+                        <div
+                          key={rule.code}
+                          className={`inline-flex items-center overflow-hidden rounded-full border text-[11px] font-bold transition ${
+                            active
+                              ? 'border-emerald-800 bg-emerald-800 text-white shadow-xs'
+                              : 'border-parchment-300 bg-white text-emerald-950 hover:bg-parchment-50'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => toggleTajweedRule(rule.code)}
+                            className="min-h-[34px] px-3 py-1"
+                          >
+                            {rule[locale]}
+                          </button>
+                          {active && (
+                            <span className="inline-flex items-center gap-0.5 border-s border-white/25 bg-emerald-900 px-1.5 py-0.5">
+                              <button
+                                type="button"
+                                aria-label={
+                                  locale === 'ar'
+                                    ? `إنقاص ${rule.ar}`
+                                    : `Decrease ${rule.en}`
+                                }
+                                onClick={() => toggleTajweedRule(rule.code, -1)}
+                                className="h-5 w-5 rounded-full bg-white/15 text-xs font-extrabold hover:bg-white/30"
+                              >
+                                −
+                              </button>
+                              <span className="min-w-[16px] text-center text-[11px]">{count}</span>
+                              <button
+                                type="button"
+                                aria-label={
+                                  locale === 'ar'
+                                    ? `زيادة ${rule.ar}`
+                                    : `Increase ${rule.en}`
+                                }
+                                onClick={() => toggleTajweedRule(rule.code, 1)}
+                                className="h-5 w-5 rounded-full bg-white/15 text-xs font-extrabold hover:bg-white/30"
+                              >
+                                +
+                              </button>
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-stone-600">
                     {t(locale, 'toAyah')} ({surah.nameAr})

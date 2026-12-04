@@ -9,16 +9,21 @@ import {
   getNoteCategoryMeta,
   getSessionAccessState,
   getSurahMeta,
+  getTajweedRuleMeta,
   LANGUAGES_LIST,
   t,
   type LanguageCode,
   type SessionDTO,
+  type StudentTajweedMapDTO,
 } from '@recitly/shared';
 import { useApp } from '@/lib/context';
+import { TajweedErrorMap } from '@/components/TajweedErrorMap';
 
 export default function DashboardPage() {
   const { locale, user, loadingAuth, api, refreshUser, socket, announce, setUnsavedGuard } = useApp();
   const [sessions, setSessions] = useState<SessionDTO[]>([]);
+  const [tajweedMap, setTajweedMap] = useState<StudentTajweedMapDTO | null>(null);
+  const [loadingTajweedMap, setLoadingTajweedMap] = useState(true);
   const [sessionsTab, setSessionsTab] = useState<'upcoming' | 'past'>('upcoming');
   const [loading, setLoading] = useState(true);
   const [reviewingSessionId, setReviewingSessionId] = useState<string | null>(null);
@@ -37,11 +42,17 @@ export default function DashboardPage() {
   const loadSessions = useCallback(async () => {
     if (!user) return;
     setLoading(true);
+    setLoadingTajweedMap(true);
     try {
-      const res = await api.listMySessions();
-      setSessions(res.sessions);
+      const [sessRes, mapRes] = await Promise.all([
+        api.listMySessions(),
+        api.getMyTajweedMap().catch(() => null),
+      ]);
+      setSessions(sessRes.sessions);
+      if (mapRes) setTajweedMap(mapRes);
     } finally {
       setLoading(false);
+      setLoadingTajweedMap(false);
     }
   }, [api, user]);
 
@@ -298,6 +309,9 @@ export default function DashboardPage() {
           </p>
         </div>
       </section>
+
+      {/* Personal Tajweed Error Map (Top 3 Rules + Weekly Progression Chart) */}
+      <TajweedErrorMap data={tajweedMap} loading={loadingTajweedMap} locale={locale} />
 
       {/* Student Spoken Languages Selector */}
       <section
@@ -647,6 +661,26 @@ export default function DashboardPage() {
                           <span className="font-bold">{t(locale, 'nextHomework')}: </span>
                           {s.nextHomework}
                         </p>
+                      )}
+
+                      {s.tajweedErrors && s.tajweedErrors.length > 0 && (
+                        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] font-bold text-stone-500">
+                            {locale === 'ar' ? 'أحكام التجويد للتدريب:' : 'Tajweed Focus:'}
+                          </span>
+                          {s.tajweedErrors.map((err) => {
+                            const rm = getTajweedRuleMeta(err.ruleCode);
+                            return (
+                              <span
+                                key={err.ruleCode}
+                                className="rounded-full px-2.5 py-0.5 text-[10px] font-bold"
+                                style={{ backgroundColor: rm.bg, color: rm.color }}
+                              >
+                                {rm[locale]} ({err.count})
+                              </span>
+                            );
+                          })}
+                        </div>
                       )}
 
                       {s.notes && s.notes.length > 0 && (

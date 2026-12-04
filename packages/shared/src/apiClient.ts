@@ -13,7 +13,9 @@ import type {
   SessionMode,
   SessionNoteDTO,
   SessionReportDTO,
+  SessionTajweedEntryDTO,
   SessionType,
+  StudentTajweedMapDTO,
   TeacherCardDTO,
   TeacherFilterParams,
   UserDTO,
@@ -138,6 +140,9 @@ export function createRecitlyClient(config: RecitlyClientConfig) {
     listMySessions() {
       return request<{ sessions: SessionDTO[] }>('/api/sessions');
     },
+    getMyTajweedMap() {
+      return request<StudentTajweedMapDTO>('/api/sessions/my-tajweed-map');
+    },
     getSession(sessionId: string) {
       return request<{ session: SessionDTO }>(`/api/sessions/${sessionId}`);
     },
@@ -196,6 +201,7 @@ export function createRecitlyClient(config: RecitlyClientConfig) {
         ayahTo?: number;
         teacherSummary?: string;
         nextHomework?: string;
+        tajweedErrors?: SessionTajweedEntryDTO[];
       },
     ) {
       return request<{ session: SessionDTO }>(`/api/sessions/${sessionId}/complete`, {

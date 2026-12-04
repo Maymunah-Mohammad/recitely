@@ -22,7 +22,64 @@ export type SpecialtyCode =
   | 'KIDS'
   | 'BEGINNERS';
 
-export type LanguageCode = 'ar' | 'en' | 'fr' | 'es' | 'pt' | 'ru' | 'el' | 'ur' | 'tr' | 'id' | 'ms';
+export type LanguageCode =
+  | 'ar'
+  | 'en'
+  | 'fr'
+  | 'es'
+  | 'pt'
+  | 'ru'
+  | 'el'
+  | 'ja'
+  | 'zh'
+  | 'ko'
+  | 'ur'
+  | 'tr'
+  | 'id'
+  | 'ms';
+
+export type TajweedRuleCode =
+  | 'GHUNNAH'
+  | 'MADD_LAZIM'
+  | 'MADD_TABII'
+  | 'QALQALAH'
+  | 'IKHFA'
+  | 'IDGHAM'
+  | 'IZHAR'
+  | 'TAFKHIM_TARQIQ'
+  | 'MAKHARIJ'
+  | 'WAQF_IBTIDA';
+
+export interface SessionTajweedEntryDTO {
+  ruleCode: TajweedRuleCode;
+  count: number;
+}
+
+export interface TajweedTopRuleDTO {
+  ruleCode: TajweedRuleCode;
+  totalCount: number;
+  recentCount: number;
+  earlierCount: number;
+  trend: 'IMPROVING' | 'STABLE' | 'NEEDS_FOCUS';
+  improvementPercent: number;
+}
+
+export interface TajweedWeeklyPointDTO {
+  weekKey: string;
+  weekLabelAr: string;
+  weekLabelEn: string;
+  sessionsCount: number;
+  countsByRule: Record<string, number>;
+  totalErrors: number;
+}
+
+export interface StudentTajweedMapDTO {
+  totalSessionsAnalyzed: number;
+  totalErrorsRecorded: number;
+  topThreeRules: TajweedTopRuleDTO[];
+  weeklyTrend: TajweedWeeklyPointDTO[];
+  allRulesSummary: Array<{ ruleCode: TajweedRuleCode; totalCount: number }>;
+}
 
 export type SessionType = 'INSTANT' | 'SCHEDULED';
 export type SessionMode = 'AUDIO' | 'VIDEO';
@@ -244,6 +301,7 @@ export interface SessionDTO {
   goalSteps: SessionGoalStepDTO[];
   teacherSummary: string | null;
   nextHomework: string | null;
+  tajweedErrors?: SessionTajweedEntryDTO[];
   notes?: SessionNoteDTO[];
   review?: ReviewDTO | null;
   createdAt: string;

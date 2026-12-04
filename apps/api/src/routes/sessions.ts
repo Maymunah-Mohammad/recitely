@@ -19,6 +19,11 @@ import {
   updateSessionGoalsSchema,
   type BookingNoticeUnit,
   type LanguageCode,
+  type SessionTajweedEntryDTO,
+  type StudentTajweedMapDTO,
+  type TajweedRuleCode,
+  type TajweedTopRuleDTO,
+  type TajweedWeeklyPointDTO,
 } from '@recitly/shared';
 import { getBusyTeacherIds, prisma, serializeNote, serializeSession } from '../db';
 import { requireAuth } from '../auth';
@@ -71,6 +76,146 @@ sessionsRouter.get('/', requireAuth, async (req, res) => {
   });
 
   return res.json({ sessions: sessions.map(serializeSession) });
+});
+
+// Personal Tajweed Error Map: Top 3 Tajweed rules + Weekly improvement trend for the logged-in student
+sessionsRouter.get('/my-tajweed-map', requireAuth, async (req, res) => {
+  const userId = req.auth!.userId;
+  const completed = await prisma.session.findMany({
+    where: {
+      studentId: userId,
+      status: 'COMPLETED',
+    },
+    select: {
+      id: true,
+      endedAt: true,
+      createdAt: true,
+      tajweedErrorsJson: true,
+    },
+    orderBy: { createdAt: 'asc' },
+    take: 200,
+  });
+
+  const parseEntries = (raw: string | null | undefined): SessionTajweedEntryDTO[] => {
+    if (!raw) return [];
+    try {
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? (arr as SessionTajweedEntryDTO[]) : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const sessionsWithErrors = completed.map((s) => ({
+    date: s.endedAt ?? s.createdAt,
+    entries: parseEntries(s.tajweedErrorsJson),
+  }));
+
+  const totals = new Map<TajweedRuleCode, number>();
+  let totalErrorsRecorded = 0;
+  for (const s of sessionsWithErrors) {
+    for (const entry of s.entries) {
+      if (!entry?.ruleCode || !entry.count) continue;
+      totals.set(entry.ruleCode, (totals.get(entry.ruleCode) ?? 0) + entry.count);
+      totalErrorsRecorded += entry.count;
+    }
+  }
+
+  const allRulesSummary = Array.from(totals.entries())
+    .map(([ruleCode, totalCount]) => ({ ruleCode, totalCount }))
+    .sort((a, b) => b.totalCount - a.totalCount);
+
+  const topRuleCodes = allRulesSummary.slice(0, 3).map((r) => r.ruleCode);
+
+  // Build last 4 weekly buckets ending today
+  const now = new Date();
+  const WEEK_MS = 7 * 86_400_000;
+  const numWeeks = 4;
+  const weeklyTrend: TajweedWeeklyPointDTO[] = [];
+
+  for (let i = numWeeks - 1; i >= 0; i--) {
+    const bucketEnd = now.getTime() - i * WEEK_MS;
+    const bucketStart = bucketEnd - WEEK_MS;
+    const bucketSessions = sessionsWithErrors.filter((s) => {
+      const t = s.date.getTime();
+      return t > bucketStart && t <= bucketEnd;
+    });
+
+    const countsByRule: Record<string, number> = {};
+    for (const code of topRuleCodes) countsByRule[code] = 0;
+
+    let bucketTotal = 0;
+    for (const s of bucketSessions) {
+      for (const e of s.entries) {
+        bucketTotal += e.count;
+        if (e.ruleCode in countsByRule) {
+          countsByRule[e.ruleCode] += e.count;
+        }
+      }
+    }
+
+    const weekLabelAr =
+      i === 0
+        ? 'هذا الأسبوع'
+        : i === 1
+          ? 'الأسبوع الماضي'
+          : i === 2
+            ? 'قبل أسبوعين'
+            : `قبل ${i} أسابيع`;
+    const weekLabelEn =
+      i === 0 ? 'This Week' : i === 1 ? 'Last Week' : `${i}w Ago`;
+
+    weeklyTrend.push({
+      weekKey: `w-${numWeeks - i}`,
+      weekLabelAr,
+      weekLabelEn,
+      sessionsCount: bucketSessions.length,
+      countsByRule,
+      totalErrors: bucketTotal,
+    });
+  }
+
+  // Compute Top 3 rules trend (compare first 2 weeks vs recent 2 weeks)
+  const topThreeRules: TajweedTopRuleDTO[] = topRuleCodes.map((ruleCode) => {
+    const totalCount = totals.get(ruleCode) ?? 0;
+    const earlierCount =
+      (weeklyTrend[0]?.countsByRule[ruleCode] ?? 0) +
+      (weeklyTrend[1]?.countsByRule[ruleCode] ?? 0);
+    const recentCount =
+      (weeklyTrend[2]?.countsByRule[ruleCode] ?? 0) +
+      (weeklyTrend[3]?.countsByRule[ruleCode] ?? 0);
+
+    let trend: 'IMPROVING' | 'STABLE' | 'NEEDS_FOCUS' = 'STABLE';
+    let improvementPercent = 0;
+
+    if (earlierCount > 0) {
+      const delta = earlierCount - recentCount;
+      improvementPercent = Math.round((delta / earlierCount) * 100);
+      if (delta > 0) trend = 'IMPROVING';
+      else if (delta < 0) trend = 'NEEDS_FOCUS';
+    } else if (recentCount > 0) {
+      trend = 'NEEDS_FOCUS';
+    }
+
+    return {
+      ruleCode,
+      totalCount,
+      recentCount,
+      earlierCount,
+      trend,
+      improvementPercent,
+    };
+  });
+
+  const payload: StudentTajweedMapDTO = {
+    totalSessionsAnalyzed: sessionsWithErrors.filter((s) => s.entries.length > 0).length,
+    totalErrorsRecorded,
+    topThreeRules,
+    weeklyTrend,
+    allRulesSummary,
+  };
+
+  return res.json(payload);
 });
 
 sessionsRouter.get('/:id', requireAuth, async (req, res) => {
@@ -384,6 +529,9 @@ sessionsRouter.post('/:id/complete', requireAuth, async (req, res) => {
       ...(d.ayahTo !== undefined ? { ayahTo: d.ayahTo } : {}),
       ...(d.teacherSummary !== undefined ? { teacherSummary: d.teacherSummary } : {}),
       ...(d.nextHomework !== undefined ? { nextHomework: d.nextHomework } : {}),
+      ...(d.tajweedErrors !== undefined
+        ? { tajweedErrorsJson: JSON.stringify(d.tajweedErrors) }
+        : {}),
     },
     include: sessionInclude,
   });
