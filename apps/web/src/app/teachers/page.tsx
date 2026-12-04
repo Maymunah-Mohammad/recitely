@@ -293,6 +293,30 @@ export default function TeachersPage() {
               />
               {t(locale, 'filterIjazahOnly')}
             </label>
+            <label
+              className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-bold transition ${
+                specialties.includes('KIDS')
+                  ? 'border-emerald-800 bg-emerald-800 text-white shadow-sm'
+                  : 'border-emerald-800/30 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={specialties.includes('KIDS')}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setSpecialties((prev) =>
+                    checked
+                      ? prev.includes('KIDS')
+                        ? prev
+                        : [...prev, 'KIDS']
+                      : prev.filter((s) => s !== 'KIDS'),
+                  );
+                }}
+                className="h-4 w-4 accent-emerald-800"
+              />
+              {locale === 'ar' ? 'تعليم الأطفال' : 'Kids Lessons'}
+            </label>
           </div>
 
           <div className="flex items-center gap-3 text-xs font-semibold text-stone-700">

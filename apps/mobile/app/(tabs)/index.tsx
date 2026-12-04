@@ -52,6 +52,7 @@ export default function DiscoverTeachersScreen() {
   const [genders, setGenders] = useState<Gender[]>([]);
   const [riwayat, setRiwayat] = useState<RiwayahCode[]>([]);
   const [languages, setLanguages] = useState<LanguageCode[]>([]);
+  const [kidsOnly, setKidsOnly] = useState(false);
   const [hasIjazah, setHasIjazah] = useState(false);
   const [onlineOnly, setOnlineOnly] = useState(false);
 
@@ -132,6 +133,7 @@ export default function DiscoverTeachersScreen() {
         search: search.trim() || undefined,
         gender: genders.length > 0 ? genders : undefined,
         riwayah: riwayat.length > 0 ? riwayat : undefined,
+        specialty: kidsOnly ? ['KIDS'] : undefined,
         language: languages.length > 0 ? languages : undefined,
         hasIjazah: hasIjazah || undefined,
         onlineOnly: onlineOnly || undefined,
@@ -142,7 +144,7 @@ export default function DiscoverTeachersScreen() {
     } finally {
       setLoading(false);
     }
-  }, [api, search, genders, riwayat, languages, hasIjazah, onlineOnly]);
+  }, [api, search, genders, riwayat, kidsOnly, languages, hasIjazah, onlineOnly]);
 
   useEffect(() => {
     const timer = setTimeout(loadTeachers, 150);
@@ -276,6 +278,18 @@ export default function DiscoverTeachersScreen() {
             </Text>
           </TouchableOpacity>
 
+          <TouchableOpacity
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: kidsOnly }}
+            onPress={() => setKidsOnly(!kidsOnly)}
+            style={[styles.chip, kidsOnly && styles.chipActive]}
+          >
+            <Text style={[styles.chipText, kidsOnly && styles.chipTextActive]}>
+              {kidsOnly ? '✓ ' : ''}
+              {locale === 'ar' ? 'تعليم الأطفال' : 'Kids Lessons'}
+            </Text>
+          </TouchableOpacity>
+
           {(['MALE', 'FEMALE'] as const).map((g) => {
             const active = genders.includes(g);
             return (
@@ -298,7 +312,7 @@ export default function DiscoverTeachersScreen() {
             );
           })}
 
-          {RIWAYAT_LIST.slice(0, 5).map((r) => {
+          {RIWAYAT_LIST.map((r) => {
             const active = riwayat.includes(r.code);
             return (
               <TouchableOpacity
