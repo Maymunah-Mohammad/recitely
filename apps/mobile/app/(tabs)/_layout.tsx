@@ -6,7 +6,13 @@ import { useMobileApp } from '@/context';
 import { Colors } from '@/theme';
 
 export default function TabsLayout() {
-  const { locale, user } = useMobileApp();
+  const { locale, user, onlineOverrides } = useMobileApp();
+  const isTeacherOnline =
+    user?.role === 'TEACHER'
+      ? onlineOverrides[user.id] !== undefined
+        ? onlineOverrides[user.id]
+        : Boolean(user.teacherProfile?.isOnline)
+      : false;
 
   return (
     <Tabs
@@ -55,8 +61,18 @@ export default function TabsLayout() {
           title: t(locale, 'teacherHub'),
           href: user?.role === 'TEACHER' ? undefined : null,
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="radio-outline" size={size} color={color} />
+            <Ionicons
+              name={isTeacherOnline ? 'radio' : 'call-outline'}
+              size={size}
+              color={isTeacherOnline ? Colors.online : color}
+            />
           ),
+          tabBarBadge: user?.role === 'TEACHER' ? (isTeacherOnline ? '●' : '✕') : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: isTeacherOnline ? '#16A34A' : '#9CA3AF',
+            color: '#FFFFFF',
+            fontSize: 9,
+          },
         }}
       />
       <Tabs.Screen

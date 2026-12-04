@@ -3,15 +3,22 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BookOpen, CalendarDays, Globe, LogOut, Radio, Calendar, ShieldCheck, Users } from 'lucide-react';
+import { BookOpen, CalendarDays, Globe, LogOut, PhoneOff, Radio, Calendar, ShieldCheck, Users } from 'lucide-react';
 import { t } from '@recitly/shared';
 import { useApp } from '@/lib/context';
 import { AccessibilityMenu } from '@/components/AccessibilityMenu';
 
 export function Navbar() {
-  const { locale, toggleLocale, user, logout, announce, attemptAction } = useApp();
+  const { locale, toggleLocale, user, logout, onlineOverrides, announce, attemptAction } = useApp();
   const pathname = usePathname();
   const router = useRouter();
+
+  const isTeacherOnline =
+    user?.role === 'TEACHER'
+      ? onlineOverrides[user.id] !== undefined
+        ? onlineOverrides[user.id]
+        : Boolean(user.teacherProfile?.isOnline)
+      : false;
 
   const isActive = (href: string) =>
     pathname === href || (href !== '/' && pathname?.startsWith(href));
@@ -93,10 +100,18 @@ export function Navbar() {
             >
               <Radio aria-hidden="true" className="h-4 w-4" />
               {t(locale, 'teacherHub')}
-              {user.teacherProfile?.isOnline && (
+              {isTeacherOnline ? (
                 <span
-                  aria-label={t(locale, 'onlineNow')}
-                  className="h-2 w-2 rounded-full bg-green-400 animate-pulse"
+                  title={locale === 'ar' ? 'استقبال المكالمات مفتوح' : 'Accepting calls'}
+                  aria-label={locale === 'ar' ? 'استقبال المكالمات مفتوح' : 'Accepting calls'}
+                  className="h-2.5 w-2.5 rounded-full bg-green-400 animate-pulse"
+                />
+              ) : (
+                <PhoneOff
+                  aria-label={locale === 'ar' ? 'استقبال المكالمات مغلق' : 'Calls off'}
+                  className={`h-3.5 w-3.5 ${
+                    isActive('/teacher') ? 'text-stone-300' : 'text-stone-500'
+                  }`}
                 />
               )}
             </Link>
@@ -231,6 +246,20 @@ export function Navbar() {
           >
             <Radio aria-hidden="true" className="h-4 w-4" />
             {t(locale, 'teacherHub')}
+            {isTeacherOnline ? (
+              <span
+                title={locale === 'ar' ? 'استقبال المكالمات مفتوح' : 'Accepting calls'}
+                aria-label={locale === 'ar' ? 'استقبال المكالمات مفتوح' : 'Accepting calls'}
+                className="h-2.5 w-2.5 rounded-full bg-green-400 animate-pulse"
+              />
+            ) : (
+              <PhoneOff
+                aria-label={locale === 'ar' ? 'استقبال المكالمات مغلق' : 'Calls off'}
+                className={`h-3.5 w-3.5 ${
+                  isActive('/teacher') ? 'text-stone-300' : 'text-stone-500'
+                }`}
+              />
+            )}
           </Link>
         )}
         {user?.role === 'ADMIN' && (
