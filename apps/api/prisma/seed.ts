@@ -360,6 +360,30 @@ async function main() {
     console.log('Seeded sample sessions:', pastSession.id);
   }
 
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (adminEmail && adminPassword) {
+    const adminHash = await bcrypt.hash(adminPassword, 10);
+    await prisma.user.upsert({
+      where: { email: adminEmail },
+      update: {
+        role: 'ADMIN',
+        passwordHash: adminHash,
+        spokenLanguagesJson: JSON.stringify(['ar', 'en']),
+      },
+      create: {
+        name: 'مدير المنصة',
+        email: adminEmail,
+        passwordHash: adminHash,
+        role: 'ADMIN',
+        gender: 'FEMALE',
+        preferredLocale: 'ar',
+        spokenLanguagesJson: JSON.stringify(['ar', 'en']),
+      },
+    });
+    console.log('Seeded Admin account:', adminEmail);
+  }
+
   console.log('Seed completed successfully.');
   console.log('Demo Student: student@recitly.app / password123');
   console.log('Demo Teacher: teacher@recitly.app / password123');

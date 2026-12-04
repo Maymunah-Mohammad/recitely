@@ -36,6 +36,6 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
 const server = http.createServer(app);
 initRealtime(server);
 
-server.listen(port, () => {
-  console.log(`Recitly API & Realtime server running on http://localhost:${port}`);
+server.listen(port, '0.0.0.0', () => {
+  console.log(`Recitly API & Realtime server running on http://0.0.0.0:${port}`);
 });

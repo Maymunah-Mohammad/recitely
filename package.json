@@ -14,8 +14,10 @@
     "db:push": "npm run db:push --workspace=@recitly/api",
     "db:seed": "npm run db:seed --workspace=@recitly/api",
     "build:shared": "npm run build --workspace=@recitly/shared",
-    "build:api": "npm run build --workspace=@recitly/api",
-    "build:web": "npm run build --workspace=@recitly/web",
+    "build:api": "npm run build --workspace=@recitly/shared && npm run build --workspace=@recitly/api",
+    "build:web": "npm run build --workspace=@recitly/shared && npm run build --workspace=@recitly/web",
+    "start:api": "npm run start --workspace=@recitly/api",
+    "start:web": "npm run start --workspace=@recitly/web",
     "typecheck": "npm run typecheck --workspace=@recitly/shared && npm run typecheck --workspace=@recitly/api && npm run typecheck --workspace=@recitly/web && npm run typecheck --workspace=@recitly/mobile"
   }
 }
