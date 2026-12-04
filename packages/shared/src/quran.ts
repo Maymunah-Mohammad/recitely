@@ -106,6 +106,7 @@ export const LANGUAGES_LIST: Array<{ code: LanguageCode; ar: string; en: string 
   { code: 'ar', ar: 'العربية', en: 'Arabic' },
   { code: 'en', ar: 'الإنجليزية', en: 'English' },
   { code: 'fr', ar: 'الفرنسية', en: 'French' },
+  { code: 'de', ar: 'الألمانية', en: 'German' },
   { code: 'es', ar: 'الإسبانية', en: 'Spanish' },
   { code: 'pt', ar: 'البرتغالية', en: 'Portuguese' },
   { code: 'ru', ar: 'الروسية', en: 'Russian' },

@@ -30,6 +30,7 @@ export const languageEnum = z.enum([
   'ar',
   'en',
   'fr',
+  'de',
   'es',
   'pt',
   'ru',

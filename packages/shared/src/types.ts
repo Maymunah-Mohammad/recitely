@@ -26,6 +26,7 @@ export type LanguageCode =
   | 'ar'
   | 'en'
   | 'fr'
+  | 'de'
   | 'es'
   | 'pt'
   | 'ru'
