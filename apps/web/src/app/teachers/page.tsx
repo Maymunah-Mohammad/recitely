@@ -303,16 +303,15 @@ export default function TeachersPage() {
               <input
                 type="checkbox"
                 checked={specialties.includes('KIDS')}
-                onChange={(e) => {
-                  const checked = e.target.checked;
+                onChange={(e) =>
                   setSpecialties((prev) =>
-                    checked
+                    e.target.checked
                       ? prev.includes('KIDS')
                         ? prev
                         : [...prev, 'KIDS']
                       : prev.filter((s) => s !== 'KIDS'),
-                  );
-                }}
+                  )
+                }
                 className="h-4 w-4 accent-emerald-800"
               />
               {locale === 'ar' ? 'تعليم الأطفال' : 'Kids Lessons'}
