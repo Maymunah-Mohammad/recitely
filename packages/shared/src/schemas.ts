@@ -148,6 +148,15 @@ export const createNoteSchema = z.object({
   text: z.string().min(1).max(400),
 });
 
+export const updateNoteSchema = z
+  .object({
+    category: noteCategoryEnum.optional(),
+    text: z.string().min(1).max(400).optional(),
+  })
+  .refine((d) => d.category !== undefined || d.text !== undefined, {
+    message: 'Nothing to update',
+  });
+
 export const completeSessionSchema = z.object({
   surahNumber: z.number().int().min(1).max(114).optional(),
   ayahFrom: z.number().int().min(1).optional(),

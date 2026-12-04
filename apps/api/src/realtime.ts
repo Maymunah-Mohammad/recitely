@@ -154,6 +154,14 @@ export function emitSessionNoteAdded(sessionId: string, note: SessionNoteDTO) {
   ioInstance?.to(`session:${sessionId}`).emit('note:added', { sessionId, note });
 }
 
+export function emitSessionNoteUpdated(sessionId: string, note: SessionNoteDTO) {
+  ioInstance?.to(`session:${sessionId}`).emit('note:updated', { sessionId, note });
+}
+
+export function emitSessionNoteDeleted(sessionId: string, noteId: string) {
+  ioInstance?.to(`session:${sessionId}`).emit('note:deleted', { sessionId, noteId });
+}
+
 export function emitMushafSync(state: MushafSyncState) {
   const prev = sessionMushafState.get(state.sessionId);
   const merged: MushafSyncState = {

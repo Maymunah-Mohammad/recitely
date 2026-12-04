@@ -212,6 +212,27 @@ export function createRecitlyClient(config: RecitlyClientConfig) {
         body: JSON.stringify(payload),
       });
     },
+    updateSessionNote(
+      sessionId: string,
+      noteId: string,
+      payload: {
+        category?: NoteCategory;
+        text?: string;
+      },
+    ) {
+      return request<{ note: SessionNoteDTO }>(`/api/sessions/${sessionId}/notes/${noteId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+    },
+    deleteSessionNote(sessionId: string, noteId: string) {
+      return request<{ deleted: boolean; noteId: string }>(
+        `/api/sessions/${sessionId}/notes/${noteId}`,
+        {
+          method: 'DELETE',
+        },
+      );
+    },
     submitReview(sessionId: string, payload: { rating: number; comment: string }) {
       return request<{ review: ReviewDTO }>(`/api/sessions/${sessionId}/review`, {
         method: 'POST',

@@ -43,6 +43,9 @@ export default function MobileSessionRoomScreen() {
   const [notes, setNotes] = useState<SessionNoteDTO[]>([]);
   const [noteCategory, setNoteCategory] = useState<NoteCategory>('TAJWEED');
   const [noteText, setNoteText] = useState('');
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editingNoteText, setEditingNoteText] = useState('');
+  const [editingNoteCategory, setEditingNoteCategory] = useState<NoteCategory>('TAJWEED');
   const [micOn, setMicOn] = useState(true);
   const [goalSteps, setGoalSteps] = useState<SessionGoalStepDTO[]>([]);
   const [hideAyahsForStudent, setHideAyahsForStudent] = useState(false);
@@ -122,16 +125,27 @@ export default function MobileSessionRoomScreen() {
         return [...prev, note];
       });
     };
+    const onNoteUpdated = ({ note }: { sessionId: string; note: SessionNoteDTO }) => {
+      setNotes((prev) => prev.map((n) => (n.id === note.id ? note : n)));
+    };
+    const onNoteDeleted = ({ noteId }: { sessionId: string; noteId: string }) => {
+      setNotes((prev) => prev.filter((n) => n.id !== noteId));
+      setEditingNoteId((curr) => (curr === noteId ? null : curr));
+    };
 
     socket.on('session:updated', onUpdated);
     socket.on('mushaf:sync', onMushaf);
     socket.on('note:added', onNote);
+    socket.on('note:updated', onNoteUpdated);
+    socket.on('note:deleted', onNoteDeleted);
 
     return () => {
       socket.emit('session:leave', { sessionId });
       socket.off('session:updated', onUpdated);
       socket.off('mushaf:sync', onMushaf);
       socket.off('note:added', onNote);
+      socket.off('note:updated', onNoteUpdated);
+      socket.off('note:deleted', onNoteDeleted);
     };
   }, [socket, sessionId]);
 
@@ -168,6 +182,43 @@ export default function MobileSessionRoomScreen() {
       locale === 'ar'
         ? `تم حفظ الملاحظة على الآية ${targetAyahNumber}`
         : `Note saved for Ayah ${targetAyahNumber}`,
+    );
+  };
+
+  const startEditingNote = (note: SessionNoteDTO) => {
+    setEditingNoteId(note.id);
+    setEditingNoteText(note.text);
+    setEditingNoteCategory(note.category);
+  };
+
+  const saveNoteEdit = async (noteId: string) => {
+    if (!session || !editingNoteText.trim()) return;
+    const res = await api.updateSessionNote(session.id, noteId, {
+      category: editingNoteCategory,
+      text: editingNoteText.trim(),
+    });
+    setNotes((prev) => prev.map((n) => (n.id === res.note.id ? res.note : n)));
+    setEditingNoteId(null);
+    setEditingNoteText('');
+    announce(
+      locale === 'ar'
+        ? `تم تحديث الملاحظة على الآية ${res.note.ayahNumber}`
+        : `Updated note on Ayah ${res.note.ayahNumber}`,
+    );
+  };
+
+  const removeNote = async (note: SessionNoteDTO) => {
+    if (!session) return;
+    await api.deleteSessionNote(session.id, note.id);
+    setNotes((prev) => prev.filter((n) => n.id !== note.id));
+    if (editingNoteId === note.id) {
+      setEditingNoteId(null);
+      setEditingNoteText('');
+    }
+    announce(
+      locale === 'ar'
+        ? `تم حذف الملاحظة من الآية ${note.ayahNumber}`
+        : `Deleted note from Ayah ${note.ayahNumber}`,
     );
   };
 
@@ -467,14 +518,98 @@ export default function MobileSessionRoomScreen() {
                 <View style={styles.inlineNotesList}>
                   {ayahNotes.map((n) => {
                     const meta = getNoteCategoryMeta(n.category);
+                    const isEditingThis = isTeacher && editingNoteId === n.id;
+
+                    if (isEditingThis) {
+                      return (
+                        <View key={n.id} style={styles.inlineEditBox}>
+                          <View style={styles.catRow}>
+                            {NOTE_CATEGORIES.map((c) => (
+                              <TouchableOpacity
+                                key={c.code}
+                                accessibilityRole="button"
+                                onPress={() => setEditingNoteCategory(c.code)}
+                                style={[
+                                  styles.catPill,
+                                  {
+                                    backgroundColor: c.bg,
+                                    opacity: editingNoteCategory === c.code ? 1 : 0.6,
+                                    borderWidth: editingNoteCategory === c.code ? 1.5 : 0,
+                                    borderColor: Colors.emerald,
+                                  },
+                                ]}
+                              >
+                                <Text style={{ color: c.color, fontSize: 11, fontWeight: '700' }}>
+                                  {c[locale]}
+                                </Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                          <TextInput
+                            value={editingNoteText}
+                            onChangeText={setEditingNoteText}
+                            style={styles.input}
+                          />
+                          <View style={styles.noteEditActions}>
+                            <TouchableOpacity
+                              accessibilityRole="button"
+                              style={styles.noteSaveSmallBtn}
+                              onPress={() => saveNoteEdit(n.id)}
+                            >
+                              <Text style={styles.ctrlText}>
+                                {locale === 'ar' ? 'حفظ' : 'Save'}
+                              </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              accessibilityRole="button"
+                              style={styles.noteCancelSmallBtn}
+                              onPress={() => setEditingNoteId(null)}
+                            >
+                              <Text style={styles.noteCancelText}>
+                                {locale === 'ar' ? 'إلغاء' : 'Cancel'}
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      );
+                    }
+
                     return (
                       <View
                         key={n.id}
                         style={[styles.inlineNoteChip, { backgroundColor: meta.bg }]}
                       >
-                        <Text style={{ color: meta.color, fontSize: 11, fontWeight: '700' }}>
+                        <Text style={{ color: meta.color, fontSize: 11, fontWeight: '700', flexShrink: 1 }}>
                           {meta[locale]}: {n.text}
                         </Text>
+                        {isTeacher && (
+                          <View style={styles.noteActionBtns}>
+                            <TouchableOpacity
+                              accessibilityRole="button"
+                              accessibilityLabel={
+                                locale === 'ar' ? 'تعديل الملاحظة' : 'Edit note'
+                              }
+                              onPress={() => startEditingNote(n)}
+                              style={styles.noteMiniBtn}
+                            >
+                              <Text style={styles.noteMiniEditText}>
+                                {locale === 'ar' ? 'تعديل' : 'Edit'}
+                              </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              accessibilityRole="button"
+                              accessibilityLabel={
+                                locale === 'ar' ? 'حذف الملاحظة' : 'Delete note'
+                              }
+                              onPress={() => removeNote(n)}
+                              style={[styles.noteMiniBtn, styles.noteMiniDelBtn]}
+                            >
+                              <Text style={styles.noteMiniDelText}>
+                                {locale === 'ar' ? 'حذف' : 'Delete'}
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        )}
                       </View>
                     );
                   })}
@@ -568,14 +703,89 @@ export default function MobileSessionRoomScreen() {
         ) : (
           notes.map((n) => {
             const meta = getNoteCategoryMeta(n.category);
+            const isEditingThis = isTeacher && editingNoteId === n.id;
             return (
               <View key={n.id} style={[styles.noteItem, { backgroundColor: meta.bg }]}>
-                <Text style={{ color: meta.color, fontWeight: '700', fontSize: 11 }}>
-                  {meta[locale]} • {t(locale, 'ayah')} {n.ayahNumber}
-                </Text>
-                <Text style={{ color: Colors.textPrimary, fontSize: 12, marginTop: 2 }}>
-                  {n.text}
-                </Text>
+                <View style={styles.noteHeaderRow}>
+                  <Text style={{ color: meta.color, fontWeight: '700', fontSize: 11 }}>
+                    {meta[locale]} • {t(locale, 'ayah')} {n.ayahNumber}
+                  </Text>
+                  {isTeacher && !isEditingThis && (
+                    <View style={styles.noteActionBtns}>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        onPress={() => startEditingNote(n)}
+                        style={styles.noteMiniBtn}
+                      >
+                        <Text style={styles.noteMiniEditText}>
+                          {locale === 'ar' ? 'تعديل' : 'Edit'}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        onPress={() => removeNote(n)}
+                        style={[styles.noteMiniBtn, styles.noteMiniDelBtn]}
+                      >
+                        <Text style={styles.noteMiniDelText}>
+                          {locale === 'ar' ? 'حذف' : 'Delete'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+                {isEditingThis ? (
+                  <View style={{ marginTop: 6, gap: 6 }}>
+                    <View style={styles.catRow}>
+                      {NOTE_CATEGORIES.map((c) => (
+                        <TouchableOpacity
+                          key={c.code}
+                          accessibilityRole="button"
+                          onPress={() => setEditingNoteCategory(c.code)}
+                          style={[
+                            styles.catPill,
+                            {
+                              backgroundColor: c.bg,
+                              opacity: editingNoteCategory === c.code ? 1 : 0.6,
+                              borderWidth: editingNoteCategory === c.code ? 1.5 : 0,
+                              borderColor: Colors.emerald,
+                            },
+                          ]}
+                        >
+                          <Text style={{ color: c.color, fontSize: 11, fontWeight: '700' }}>
+                            {c[locale]}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    <TextInput
+                      value={editingNoteText}
+                      onChangeText={setEditingNoteText}
+                      style={styles.input}
+                    />
+                    <View style={styles.noteEditActions}>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        style={styles.noteSaveSmallBtn}
+                        onPress={() => saveNoteEdit(n.id)}
+                      >
+                        <Text style={styles.ctrlText}>{locale === 'ar' ? 'حفظ' : 'Save'}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        style={styles.noteCancelSmallBtn}
+                        onPress={() => setEditingNoteId(null)}
+                      >
+                        <Text style={styles.noteCancelText}>
+                          {locale === 'ar' ? 'إلغاء' : 'Cancel'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ) : (
+                  <Text style={{ color: Colors.textPrimary, fontSize: 12, marginTop: 2 }}>
+                    {n.text}
+                  </Text>
+                )}
               </View>
             );
           })
@@ -674,10 +884,64 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   inlineNoteChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
     borderRadius: 8,
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 5,
   },
+  inlineEditBox: {
+    width: '100%',
+    backgroundColor: '#FFF',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.emerald,
+    padding: 8,
+    gap: 6,
+  },
+  noteHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  noteActionBtns: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  noteMiniBtn: {
+    backgroundColor: 'rgba(255,255,255,0.85)',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  noteMiniDelBtn: {
+    backgroundColor: '#FEE2E2',
+  },
+  noteMiniEditText: { fontSize: 10, fontWeight: '700', color: Colors.emeraldDark },
+  noteMiniDelText: { fontSize: 10, fontWeight: '700', color: Colors.danger },
+  noteEditActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  noteSaveSmallBtn: {
+    backgroundColor: Colors.emerald,
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  noteCancelSmallBtn: {
+    backgroundColor: Colors.parchment,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.parchmentBorder,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  noteCancelText: { fontSize: 12, fontWeight: '700', color: Colors.textSecondary },
   inlineComposer: {
     marginTop: 10,
     backgroundColor: '#FFF',

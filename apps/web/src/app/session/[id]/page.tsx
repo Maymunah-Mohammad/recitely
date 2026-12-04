@@ -16,13 +16,16 @@ import {
   Mic,
   MicOff,
   NotebookPen,
+  Pencil,
   PhoneOff,
   Send,
   Sparkles,
   Star,
   Target,
+  Trash2,
   Video,
   VideoOff,
+  X,
 } from 'lucide-react';
 import {
   formatMinutesRemaining,
@@ -80,10 +83,16 @@ export default function SessionRoomPage() {
   const [chatText, setChatText] = useState('');
   const [sideTab, setSideTab] = useState<'notes' | 'chat'>('notes');
 
-  // Teacher-only Note composer
+  // Teacher-only Note composer & edit/delete state
   const [noteCategory, setNoteCategory] = useState<NoteCategory>('TAJWEED');
   const [noteText, setNoteText] = useState('');
   const [savingNote, setSavingNote] = useState(false);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editingNoteScope, setEditingNoteScope] = useState<'inline' | 'sidebar'>('inline');
+  const [editingNoteText, setEditingNoteText] = useState('');
+  const [editingNoteCategory, setEditingNoteCategory] = useState<NoteCategory>('TAJWEED');
+  const [updatingNote, setUpdatingNote] = useState(false);
+  const [deletingNoteId, setDeletingNoteId] = useState<string | null>(null);
 
   // Media / WebRTC state
   const [micOn, setMicOn] = useState(true);
@@ -215,6 +224,15 @@ export default function SessionRoomPage() {
       );
     };
 
+    const onNoteUpdated = ({ note }: { sessionId: string; note: SessionNoteDTO }) => {
+      setNotes((prev) => prev.map((n) => (n.id === note.id ? note : n)));
+    };
+
+    const onNoteDeleted = ({ noteId }: { sessionId: string; noteId: string }) => {
+      setNotes((prev) => prev.filter((n) => n.id !== noteId));
+      setEditingNoteId((curr) => (curr === noteId ? null : curr));
+    };
+
     const onChatMessage = (msg: SessionChatMessage) => {
       setChatMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
       if (msg.senderId !== user.id) {
@@ -304,6 +322,8 @@ export default function SessionRoomPage() {
     socket.on('session:updated', onSessionUpdated);
     socket.on('mushaf:sync', onMushafSync);
     socket.on('note:added', onNoteAdded);
+    socket.on('note:updated', onNoteUpdated);
+    socket.on('note:deleted', onNoteDeleted);
     socket.on('chat:message', onChatMessage);
     socket.on('webrtc:ready', onWebRTCReady);
     socket.on('webrtc:offer', onWebRTCOffer);
@@ -315,6 +335,8 @@ export default function SessionRoomPage() {
       socket.off('session:updated', onSessionUpdated);
       socket.off('mushaf:sync', onMushafSync);
       socket.off('note:added', onNoteAdded);
+      socket.off('note:updated', onNoteUpdated);
+      socket.off('note:deleted', onNoteDeleted);
       socket.off('chat:message', onChatMessage);
       socket.off('webrtc:ready', onWebRTCReady);
       socket.off('webrtc:offer', onWebRTCOffer);
@@ -557,6 +579,62 @@ export default function SessionRoomPage() {
       );
     } finally {
       setSavingNote(false);
+    }
+  };
+
+  const startEditingNote = (note: SessionNoteDTO, scope: 'inline' | 'sidebar') => {
+    setEditingNoteId(note.id);
+    setEditingNoteScope(scope);
+    setEditingNoteText(note.text);
+    setEditingNoteCategory(note.category);
+  };
+
+  const cancelEditingNote = () => {
+    setEditingNoteId(null);
+    setEditingNoteText('');
+  };
+
+  const handleSaveNoteEdit = async (e: React.FormEvent, noteId: string) => {
+    e.preventDefault();
+    if (!session || !editingNoteText.trim() || updatingNote) return;
+    setUpdatingNote(true);
+    try {
+      const res = await api.updateSessionNote(session.id, noteId, {
+        category: editingNoteCategory,
+        text: editingNoteText.trim(),
+      });
+      setNotes((prev) => prev.map((n) => (n.id === res.note.id ? res.note : n)));
+      setEditingNoteId(null);
+      setEditingNoteText('');
+      announce(
+        locale === 'ar'
+          ? `تم تحديث الملاحظة على الآية ${res.note.ayahNumber}`
+          : `Updated note on Ayah ${res.note.ayahNumber}`,
+        'polite',
+      );
+    } finally {
+      setUpdatingNote(false);
+    }
+  };
+
+  const handleDeleteNote = async (note: SessionNoteDTO) => {
+    if (!session || deletingNoteId) return;
+    setDeletingNoteId(note.id);
+    try {
+      await api.deleteSessionNote(session.id, note.id);
+      setNotes((prev) => prev.filter((n) => n.id !== note.id));
+      if (editingNoteId === note.id) {
+        setEditingNoteId(null);
+        setEditingNoteText('');
+      }
+      announce(
+        locale === 'ar'
+          ? `تم حذف الملاحظة من الآية ${note.ayahNumber}`
+          : `Deleted note from Ayah ${note.ayahNumber}`,
+        'polite',
+      );
+    } finally {
+      setDeletingNoteId(null);
     }
   };
 
@@ -1160,17 +1238,110 @@ export default function SessionRoomPage() {
                       )}
 
                       {ayahNotes.length > 0 && (
-                        <div className="mt-2 flex flex-wrap gap-1.5">
+                        <div className="mt-2.5 space-y-1.5 font-sans">
                           {ayahNotes.map((n) => {
                             const meta = getNoteCategoryMeta(n.category);
+                            const isEditingThis =
+                              isTeacher && editingNoteId === n.id && editingNoteScope === 'inline';
+
+                            if (isEditingThis) {
+                              return (
+                                <form
+                                  key={n.id}
+                                  dir={locale === 'ar' ? 'rtl' : 'ltr'}
+                                  onSubmit={(e) => handleSaveNoteEdit(e, n.id)}
+                                  className="rounded-xl border border-emerald-700/40 bg-white p-2.5 shadow-sm"
+                                >
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    {NOTE_CATEGORIES.map((cat) => (
+                                      <button
+                                        key={cat.code}
+                                        type="button"
+                                        aria-pressed={editingNoteCategory === cat.code}
+                                        onClick={() => setEditingNoteCategory(cat.code)}
+                                        className={`min-h-[30px] rounded-full px-2 py-0.5 text-[10px] font-bold transition ${
+                                          editingNoteCategory === cat.code
+                                            ? 'ring-2 ring-emerald-800'
+                                            : 'opacity-70 hover:opacity-100'
+                                        }`}
+                                        style={{ backgroundColor: cat.bg, color: cat.color }}
+                                      >
+                                        {cat[locale]}
+                                      </button>
+                                    ))}
+                                  </div>
+                                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                    <label htmlFor={`edit-inline-note-${n.id}`} className="sr-only">
+                                      {locale === 'ar' ? 'تعديل نص الملاحظة' : 'Edit note text'}
+                                    </label>
+                                    <input
+                                      id={`edit-inline-note-${n.id}`}
+                                      value={editingNoteText}
+                                      onChange={(e) => setEditingNoteText(e.target.value)}
+                                      className="min-h-[38px] flex-1 rounded-lg border border-parchment-300 bg-parchment-50 px-2.5 py-1.5 text-xs text-emerald-950 focus:border-emerald-700 focus:bg-white"
+                                    />
+                                    <button
+                                      type="submit"
+                                      disabled={updatingNote || !editingNoteText.trim()}
+                                      className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-emerald-800 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-900 disabled:opacity-50"
+                                    >
+                                      <Check aria-hidden="true" className="h-3.5 w-3.5" />
+                                      {locale === 'ar' ? 'حفظ' : 'Save'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={cancelEditingNote}
+                                      className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-parchment-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-stone-700 hover:bg-parchment-100"
+                                    >
+                                      <X aria-hidden="true" className="h-3.5 w-3.5" />
+                                      {locale === 'ar' ? 'إلغاء' : 'Cancel'}
+                                    </button>
+                                  </div>
+                                </form>
+                              );
+                            }
+
                             return (
-                              <span
+                              <div
                                 key={n.id}
-                                className="rounded-md px-2 py-0.5 font-sans text-[11px] font-semibold"
+                                className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold me-1.5"
                                 style={{ backgroundColor: meta.bg, color: meta.color }}
                               >
-                                {meta[locale]}: {n.text}
-                              </span>
+                                <span>
+                                  {meta[locale]}: {n.text}
+                                </span>
+                                {isTeacher && (
+                                  <span className="inline-flex items-center gap-1 border-s border-current/20 ps-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => startEditingNote(n, 'inline')}
+                                      aria-label={
+                                        locale === 'ar'
+                                          ? `تعديل الملاحظة على الآية ${n.ayahNumber}`
+                                          : `Edit note on Ayah ${n.ayahNumber}`
+                                      }
+                                      title={locale === 'ar' ? 'تعديل الملاحظة' : 'Edit note'}
+                                      className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-white/75 text-emerald-900 transition hover:bg-white"
+                                    >
+                                      <Pencil aria-hidden="true" className="h-3 w-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={deletingNoteId === n.id}
+                                      onClick={() => handleDeleteNote(n)}
+                                      aria-label={
+                                        locale === 'ar'
+                                          ? `حذف الملاحظة من الآية ${n.ayahNumber}`
+                                          : `Delete note on Ayah ${n.ayahNumber}`
+                                      }
+                                      title={locale === 'ar' ? 'حذف الملاحظة' : 'Delete note'}
+                                      className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-white/75 text-red-700 transition hover:bg-red-50 disabled:opacity-50"
+                                    >
+                                      <Trash2 aria-hidden="true" className="h-3 w-3" />
+                                    </button>
+                                  </span>
+                                )}
+                              </div>
                             );
                           })}
                         </div>
@@ -1535,23 +1706,107 @@ export default function SessionRoomPage() {
                   ) : (
                     notes.map((n) => {
                       const meta = getNoteCategoryMeta(n.category);
+                      const isEditingThis =
+                        isTeacher && editingNoteId === n.id && editingNoteScope === 'sidebar';
                       return (
                         <div
                           key={n.id}
                           className="rounded-xl border border-parchment-200 bg-white p-2.5 text-xs"
                         >
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-2">
                             <span
                               className="rounded-md px-2 py-0.5 text-[10px] font-bold"
                               style={{ backgroundColor: meta.bg, color: meta.color }}
                             >
                               {meta[locale]}
                             </span>
-                            <span className="text-[10px] text-stone-400">
-                              {t(locale, 'ayah')} {n.ayahNumber}
-                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[10px] font-semibold text-stone-500">
+                                {t(locale, 'ayah')} {n.ayahNumber}
+                              </span>
+                              {isTeacher && !isEditingThis && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => startEditingNote(n, 'sidebar')}
+                                    aria-label={
+                                      locale === 'ar'
+                                        ? `تعديل الملاحظة في القائمة للآية ${n.ayahNumber}`
+                                        : `Edit sidebar note on Ayah ${n.ayahNumber}`
+                                    }
+                                    title={locale === 'ar' ? 'تعديل' : 'Edit'}
+                                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-parchment-300 bg-parchment-50 text-emerald-900 transition hover:bg-emerald-50"
+                                  >
+                                    <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={deletingNoteId === n.id}
+                                    onClick={() => handleDeleteNote(n)}
+                                    aria-label={
+                                      locale === 'ar'
+                                        ? `حذف الملاحظة في القائمة للآية ${n.ayahNumber}`
+                                        : `Delete sidebar note on Ayah ${n.ayahNumber}`
+                                    }
+                                    title={locale === 'ar' ? 'حذف' : 'Delete'}
+                                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+                                  >
+                                    <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
                           </div>
-                          <p className="mt-1.5 text-stone-700">{n.text}</p>
+
+                          {isEditingThis ? (
+                            <form
+                              onSubmit={(e) => handleSaveNoteEdit(e, n.id)}
+                              className="mt-2 space-y-2"
+                            >
+                              <div className="flex flex-wrap gap-1">
+                                {NOTE_CATEGORIES.map((cat) => (
+                                  <button
+                                    key={cat.code}
+                                    type="button"
+                                    aria-pressed={editingNoteCategory === cat.code}
+                                    onClick={() => setEditingNoteCategory(cat.code)}
+                                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold transition ${
+                                      editingNoteCategory === cat.code
+                                        ? 'ring-2 ring-emerald-800'
+                                        : 'opacity-70 hover:opacity-100'
+                                    }`}
+                                    style={{ backgroundColor: cat.bg, color: cat.color }}
+                                  >
+                                    {cat[locale]}
+                                  </button>
+                                ))}
+                              </div>
+                              <input
+                                value={editingNoteText}
+                                onChange={(e) => setEditingNoteText(e.target.value)}
+                                className="min-h-[38px] w-full rounded-lg border border-parchment-300 bg-parchment-50 px-2.5 py-1.5 text-xs text-emerald-950 focus:border-emerald-700 focus:bg-white"
+                              />
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="submit"
+                                  disabled={updatingNote || !editingNoteText.trim()}
+                                  className="inline-flex min-h-[36px] flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-800 px-3 py-1 text-[11px] font-bold text-white hover:bg-emerald-900 disabled:opacity-50"
+                                >
+                                  <Check aria-hidden="true" className="h-3.5 w-3.5" />
+                                  {locale === 'ar' ? 'حفظ التعديل' : 'Save'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={cancelEditingNote}
+                                  className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-parchment-300 bg-white px-3 py-1 text-[11px] font-bold text-stone-700 hover:bg-parchment-100"
+                                >
+                                  {locale === 'ar' ? 'إلغاء' : 'Cancel'}
+                                </button>
+                              </div>
+                            </form>
+                          ) : (
+                            <p className="mt-1.5 text-stone-700">{n.text}</p>
+                          )}
                         </div>
                       );
                     })

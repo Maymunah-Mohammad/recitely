@@ -12,6 +12,7 @@ import {
   hasCommonLanguage,
   parseGoalStepsFromText,
   shouldHideMushafForSteps,
+  updateNoteSchema,
   updateSessionGoalsSchema,
   type BookingNoticeUnit,
   type LanguageCode,
@@ -22,6 +23,8 @@ import {
   emitIncomingCall,
   emitMushafSync,
   emitSessionNoteAdded,
+  emitSessionNoteDeleted,
+  emitSessionNoteUpdated,
   emitSessionUpdated,
   emitTeacherStatusChanged,
 } from '../realtime';
@@ -391,6 +394,55 @@ sessionsRouter.post('/:id/notes', requireAuth, async (req, res) => {
   const dto = serializeNote(note);
   emitSessionNoteAdded(existing.id, dto);
   return res.status(201).json({ note: dto });
+});
+
+sessionsRouter.patch('/:id/notes/:noteId', requireAuth, async (req, res) => {
+  const existing = await prisma.session.findUnique({ where: { id: req.params.id } });
+  if (!existing) return res.status(404).json({ error: 'Session not found' });
+
+  const note = await prisma.sessionNote.findFirst({
+    where: { id: req.params.noteId, sessionId: existing.id },
+  });
+  if (!note) return res.status(404).json({ error: 'Note not found' });
+
+  if (existing.teacherId !== req.auth!.userId && note.authorId !== req.auth!.userId) {
+    return res.status(403).json({ error: 'Only the teacher can edit this note' });
+  }
+
+  const parsed = updateNoteSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Invalid note update', details: parsed.error.flatten() });
+  }
+
+  const updated = await prisma.sessionNote.update({
+    where: { id: note.id },
+    data: {
+      ...(parsed.data.category !== undefined ? { category: parsed.data.category } : {}),
+      ...(parsed.data.text !== undefined ? { text: parsed.data.text.trim() } : {}),
+    },
+  });
+
+  const dto = serializeNote(updated);
+  emitSessionNoteUpdated(existing.id, dto);
+  return res.json({ note: dto });
+});
+
+sessionsRouter.delete('/:id/notes/:noteId', requireAuth, async (req, res) => {
+  const existing = await prisma.session.findUnique({ where: { id: req.params.id } });
+  if (!existing) return res.status(404).json({ error: 'Session not found' });
+
+  const note = await prisma.sessionNote.findFirst({
+    where: { id: req.params.noteId, sessionId: existing.id },
+  });
+  if (!note) return res.status(404).json({ error: 'Note not found' });
+
+  if (existing.teacherId !== req.auth!.userId && note.authorId !== req.auth!.userId) {
+    return res.status(403).json({ error: 'Only the teacher can delete this note' });
+  }
+
+  await prisma.sessionNote.delete({ where: { id: note.id } });
+  emitSessionNoteDeleted(existing.id, note.id);
+  return res.json({ deleted: true, noteId: note.id });
 });
 
 sessionsRouter.post('/:id/review', requireAuth, async (req, res) => {
