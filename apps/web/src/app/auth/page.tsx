@@ -518,18 +518,20 @@ function AuthFormInner() {
             </span>
           </button>
 
-          <button
-            type="button"
-            disabled={busy || oauthBusy}
-            onClick={handleAppleSignIn}
-            aria-label={locale === 'ar' ? 'المتابعة بحساب Apple' : 'Continue with Apple'}
-            className="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-xl bg-stone-950 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-stone-800 disabled:opacity-50"
-          >
-            <AppleLogoSvg />
-            <span>
-              {locale === 'ar' ? 'المتابعة بحساب Apple' : 'Continue with Apple'}
-            </span>
-          </button>
+          {providers.apple && (
+            <button
+              type="button"
+              disabled={busy || oauthBusy}
+              onClick={handleAppleSignIn}
+              aria-label={locale === 'ar' ? 'المتابعة بحساب Apple' : 'Continue with Apple'}
+              className="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-xl bg-stone-950 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-stone-800 disabled:opacity-50"
+            >
+              <AppleLogoSvg />
+              <span>
+                {locale === 'ar' ? 'المتابعة بحساب Apple' : 'Continue with Apple'}
+              </span>
+            </button>
+          )}
 
           {infoNotice && (
             <p

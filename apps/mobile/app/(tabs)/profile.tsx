@@ -20,7 +20,18 @@ export default function ProfileScreen() {
   const [password, setPassword] = useState('');
   const [serverDraft, setServerDraft] = useState(apiUrl);
   const [myLangs, setMyLangs] = useState<LanguageCode[]>(['ar']);
+  const [providers, setProviders] = useState<{ google: boolean; apple: boolean }>({
+    google: true,
+    apple: false,
+  });
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api
+      .getAuthProviders()
+      .then((res) => setProviders(res))
+      .catch(() => {});
+  }, [api]);
 
   useEffect(() => {
     if (user?.spokenLanguages?.length) {
@@ -149,17 +160,19 @@ export default function ProfileScreen() {
             </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.appleBtn}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityLabel={locale === 'ar' ? 'المتابعة بحساب Apple' : 'Continue with Apple'}
-            onPress={() => handleSocialLogin('apple')}
-          >
-            <Text style={styles.appleBtnText}>
-                {locale === 'ar' ? 'المتابعة بحساب Apple' : 'Continue with Apple'}
-            </Text>
-          </TouchableOpacity>
+          {providers.apple && (
+            <TouchableOpacity
+              style={styles.appleBtn}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel={locale === 'ar' ? 'المتابعة بحساب Apple' : 'Continue with Apple'}
+              onPress={() => handleSocialLogin('apple')}
+            >
+              <Text style={styles.appleBtnText}>
+                  {locale === 'ar' ? 'المتابعة بحساب Apple' : 'Continue with Apple'}
+              </Text>
+            </TouchableOpacity>
+          )}
 
           <Text style={styles.dividerText}>
             {locale === 'ar' ? '— أو بالبريد الإلكتروني وكلمة المرور —' : '— Or with Email & Password —'}
