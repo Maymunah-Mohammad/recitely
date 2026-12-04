@@ -218,9 +218,9 @@ export default function DashboardPage() {
 
         <Link
           href="/teachers"
-          className="rounded-xl bg-emerald-800 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-900"
+          className="inline-flex min-h-[44px] items-center rounded-xl bg-emerald-800 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-900"
         >
-          {t(locale, 'startRecitingNow')}
+          {locale === 'ar' ? 'حجز جديد' : 'New Booking'}
         </Link>
       </div>
 
