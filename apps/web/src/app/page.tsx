@@ -127,8 +127,8 @@ export default function HomePage() {
                   <Lock aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-800" />
                   <span>
                     {locale === 'ar'
-                      ? 'دفع إلكتروني آمن ومعتمد داخل السعودية وحول العالم:'
-                      : 'Trusted electronic payments in Saudi Arabia & worldwide:'}
+                      ? 'خيارات الدفع وسحب الأرباح المعتمدة داخل السعودية وحول العالم:'
+                      : 'Trusted payment & teacher payout methods in Saudi Arabia & worldwide:'}
                   </span>
                 </div>
                 <PaymentLogos compact />

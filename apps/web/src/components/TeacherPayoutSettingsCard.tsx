@@ -234,7 +234,33 @@ export function TeacherPayoutSettingsCard() {
                 <p className="mt-3 text-sm font-extrabold text-emerald-950">
                   {isAr ? opt.titleAr : opt.titleEn}
                 </p>
-                <p className="mt-1.5 text-xs leading-relaxed text-stone-700">
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {opt.code === 'SAUDI_SARIE' && (
+                    <span className="inline-flex h-7 items-center gap-1 rounded-lg border border-parchment-300 bg-white px-2.5 shadow-sm" dir="rtl">
+                      <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0" fill="none">
+                        <path d="M11.5 2L4 11h5.5L8.5 18 16 9h-5.5L11.5 2z" fill="#00847F" />
+                      </svg>
+                      <span className="text-xs font-extrabold text-[#006B68]">سريع</span>
+                      <span className="text-[9px] font-bold uppercase text-[#00A39A]">sarie</span>
+                    </span>
+                  )}
+                  {opt.code === 'PAYPAL' && (
+                    <span className="inline-flex h-7 items-center rounded-lg border border-parchment-300 bg-white px-2.5 shadow-sm">
+                      <img src="/payments/paypal.svg" alt="PayPal" className="h-[15px] w-auto object-contain" />
+                    </span>
+                  )}
+                  {opt.code === 'WISE_PAYONEER' && (
+                    <>
+                      <span className="inline-flex h-7 items-center rounded-lg border border-parchment-300 bg-white px-2.5 shadow-sm">
+                        <img src="/payments/wise.svg" alt="Wise" className="h-[18px] w-auto object-contain" />
+                      </span>
+                      <span className="inline-flex h-7 items-center rounded-lg border border-parchment-300 bg-white px-2.5 shadow-sm">
+                        <img src="/payments/payoneer.svg" alt="Payoneer" className="h-[19px] w-auto object-contain" />
+                      </span>
+                    </>
+                  )}
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-stone-700">
                   {isAr ? opt.regionAr : opt.regionEn}
                 </p>
               </div>
