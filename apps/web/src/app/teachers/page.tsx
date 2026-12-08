@@ -125,24 +125,6 @@ export default function TeachersPage() {
               </span>
             </Link>
           )}
-          <button
-            type="button"
-            aria-pressed={onlineOnly}
-            onClick={() => setOnlineOnly(!onlineOnly)}
-            className={`inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 py-2 text-sm font-bold transition ${
-              onlineOnly
-                ? 'bg-emerald-800 text-white shadow-sm'
-                : 'border border-emerald-800/30 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
-            }`}
-          >
-            <span
-              aria-hidden="true"
-              className={`h-2.5 w-2.5 rounded-full ${
-                onlineOnly ? 'bg-green-300' : 'bg-green-600 animate-pulse'
-              }`}
-            />
-            {t(locale, 'filterOnlineOnly')}
-          </button>
         </div>
       </div>
 
@@ -316,6 +298,24 @@ export default function TeachersPage() {
               />
               {locale === 'ar' ? 'تعليم الأطفال' : 'Kids Lessons'}
             </label>
+            <button
+              type="button"
+              aria-pressed={onlineOnly}
+              onClick={() => setOnlineOnly(!onlineOnly)}
+              className={`inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                onlineOnly
+                  ? 'bg-emerald-800 text-white shadow-sm'
+                  : 'border border-emerald-800/30 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`h-2.5 w-2.5 rounded-full ${
+                  onlineOnly ? 'bg-green-300' : 'bg-green-600 animate-pulse'
+                }`}
+              />
+              {t(locale, 'filterOnlineOnly')}
+            </button>
           </div>
 
           <div className="flex items-center gap-3 text-xs font-semibold text-stone-700">
