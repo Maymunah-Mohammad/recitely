@@ -25,11 +25,14 @@ import { PaymentLogos } from '@/components/PaymentLogos';
 
 export function StudentBillingPanel({
   embedded = false,
+  accent = 'emerald',
   returnPath = '/billing',
 }: {
   embedded?: boolean;
+  accent?: 'emerald' | 'gold';
   returnPath?: string;
 }) {
+  const isGold = accent === 'gold';
   const { locale, user, loadingAuth, api, refreshUser, announce } = useApp();
   const params = useSearchParams();
 
@@ -158,22 +161,28 @@ export function StudentBillingPanel({
         </div>
 
         {user ? (
-          <div className="flex items-center gap-3 rounded-2xl border border-emerald-800/20 bg-emerald-950 px-5 py-3.5 text-white shadow-sm">
+          <div
+            className={`flex items-center gap-3 rounded-2xl border px-5 py-3.5 text-white shadow-sm ${
+              isGold
+                ? 'border-gold-400/70 bg-gradient-to-l from-[#7A540E] to-[#9A6E14]'
+                : 'border-emerald-800/20 bg-emerald-950'
+            }`}
+          >
             <div>
-              <p className="text-[11px] font-semibold text-emerald-200">
+              <p className={`text-[11px] font-semibold ${isGold ? 'text-amber-100' : 'text-emerald-200'}`}>
                 {locale === 'ar' ? 'رصيدك الحالي' : 'Current Balance'}
               </p>
-              <p className="text-2xl font-extrabold text-gold-300">
+              <p className={`text-2xl font-extrabold ${isGold ? 'text-amber-200' : 'text-gold-300'}`}>
                 {wallet?.minuteBalance ?? user.minuteBalance ?? 0}{' '}
                 <span className="text-xs font-bold text-white">
                   {locale === 'ar' ? 'دقيقة' : 'min'}
                 </span>
               </p>
             </div>
-            <div className="h-9 w-px bg-white/15" />
+            <div className="h-9 w-px bg-white/20" />
             <div className="text-xs">
-              <p className="inline-flex items-center gap-1 font-bold text-emerald-200">
-                <Gift aria-hidden="true" className="h-3.5 w-3.5 text-gold-300" />
+              <p className={`inline-flex items-center gap-1 font-bold ${isGold ? 'text-amber-100' : 'text-emerald-200'}`}>
+                <Gift aria-hidden="true" className={`h-3.5 w-3.5 ${isGold ? 'text-amber-200' : 'text-gold-300'}`} />
                 {locale === 'ar'
                   ? `تجارب مجانية: ${wallet?.freeTrialsRemaining ?? user.freeTrialsRemaining ?? 0}/2`
                   : `Free trials: ${wallet?.freeTrialsRemaining ?? user.freeTrialsRemaining ?? 0}/2`}
@@ -260,7 +269,9 @@ export function StudentBillingPanel({
                 key={plan.code}
                 className={`relative flex flex-col justify-between rounded-3xl border p-6 shadow-sm transition hover:shadow-md ${
                   isPopular
-                    ? 'border-emerald-800 bg-gradient-to-b from-emerald-50/70 to-white ring-2 ring-emerald-800/15'
+                    ? isGold
+                      ? 'border-[#B2831D] bg-gradient-to-b from-gold-50 to-white ring-2 ring-gold-400/35'
+                      : 'border-emerald-800 bg-gradient-to-b from-emerald-50/70 to-white ring-2 ring-emerald-800/15'
                     : 'border-parchment-300 bg-white'
                 }`}
               >
@@ -296,8 +307,12 @@ export function StudentBillingPanel({
                   onClick={() => handleCheckout(plan)}
                   className={`mt-6 min-h-[46px] w-full rounded-xl px-4 py-2.5 text-sm font-bold transition disabled:opacity-50 ${
                     isPopular
-                      ? 'bg-emerald-800 text-white hover:bg-emerald-900'
-                      : 'border border-emerald-800 bg-white text-emerald-900 hover:bg-emerald-800 hover:text-white'
+                      ? isGold
+                        ? 'bg-[#9A6E14] text-white hover:bg-[#7A540E]'
+                        : 'bg-emerald-800 text-white hover:bg-emerald-900'
+                      : isGold
+                        ? 'border border-[#9A6E14] bg-white text-[#7A540E] hover:bg-[#9A6E14] hover:text-white'
+                        : 'border border-emerald-800 bg-white text-emerald-900 hover:bg-emerald-800 hover:text-white'
                   }`}
                 >
                   {busyPlan === plan.code
@@ -352,7 +367,11 @@ export function StudentBillingPanel({
                   type="button"
                   disabled={!user || busyPlan !== null}
                   onClick={() => handleCheckout(plan)}
-                  className="mt-4 min-h-[44px] w-full rounded-xl border border-parchment-300 bg-parchment-100 px-4 py-2 text-xs font-extrabold text-emerald-950 transition hover:bg-emerald-800 hover:text-white disabled:opacity-50"
+                  className={`mt-4 min-h-[44px] w-full rounded-xl border px-4 py-2 text-xs font-extrabold transition disabled:opacity-50 ${
+                    isGold
+                      ? 'border-gold-400/70 bg-gold-50 text-[#6B4A0C] hover:bg-[#9A6E14] hover:text-white'
+                      : 'border-parchment-300 bg-parchment-100 text-emerald-950 hover:bg-emerald-800 hover:text-white'
+                  }`}
                 >
                   {busyPlan === plan.code
                     ? '...'

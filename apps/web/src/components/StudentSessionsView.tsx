@@ -36,11 +36,13 @@ import { MushafMasteryGrid } from '@/components/MushafMasteryGrid';
 
 export function StudentSessionsView({
   mode = 'STUDENT',
+  accent = 'emerald',
   embedded = false,
   hideProfileTabs = false,
   onBrowseTeachers,
 }: {
   mode?: 'STUDENT' | 'TEACHER';
+  accent?: 'emerald' | 'gold';
   embedded?: boolean;
   hideProfileTabs?: boolean;
   onBrowseTeachers?: () => void;
@@ -62,6 +64,14 @@ export function StudentSessionsView({
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   const isTeacherMode = mode === 'TEACHER';
+  const isGold = accent === 'gold';
+  const primaryBtnCls = isGold
+    ? 'bg-[#9A6E14] text-white hover:bg-[#7A540E]'
+    : 'bg-emerald-800 text-white hover:bg-emerald-900';
+  const activeCardBorderCls = isGold
+    ? 'border-[#B2831D] bg-white ring-1 ring-[#B2831D]/20'
+    : 'border-emerald-800 bg-white ring-1 ring-emerald-800/15';
+  const cardBorderCls = isGold ? 'border-gold-400/50 bg-white' : 'border-parchment-300 bg-white';
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 30_000);
@@ -376,16 +386,16 @@ export function StudentSessionsView({
             <button
               type="button"
               onClick={() => setSessionsTab('upcoming')}
-              className={`rounded-2xl border p-4 text-start shadow-sm transition hover:border-emerald-700 ${
-                sessionsTab === 'upcoming'
-                  ? 'border-emerald-800 bg-white ring-1 ring-emerald-800/15'
-                  : 'border-parchment-300 bg-white'
-              }`}
+              className={`rounded-2xl border p-4 text-start shadow-sm transition ${
+                isGold ? 'hover:border-[#9A6E14]' : 'hover:border-emerald-700'
+              } ${sessionsTab === 'upcoming' ? activeCardBorderCls : cardBorderCls}`}
             >
               <p className="text-[11px] font-semibold text-stone-500">
                 {t(locale, 'upcomingSessions')}
               </p>
-              <p className="mt-1 text-2xl font-bold text-emerald-950">{upcomingSessions.length}</p>
+              <p className={`mt-1 text-2xl font-bold ${isGold ? 'text-[#5F410A]' : 'text-emerald-950'}`}>
+                {upcomingSessions.length}
+              </p>
               <p className="mt-0.5 text-[11px] text-stone-600">
                 {locale === 'ar'
                   ? `نسبة الالتزام: ${attendanceRate}%`
@@ -396,22 +406,22 @@ export function StudentSessionsView({
             <button
               type="button"
               onClick={() => setSessionsTab('past')}
-              className={`rounded-2xl border p-4 text-start shadow-sm transition hover:border-emerald-700 ${
-                sessionsTab === 'past'
-                  ? 'border-emerald-800 bg-white ring-1 ring-emerald-800/15'
-                  : 'border-parchment-300 bg-white'
-              }`}
+              className={`rounded-2xl border p-4 text-start shadow-sm transition ${
+                isGold ? 'hover:border-[#9A6E14]' : 'hover:border-emerald-700'
+              } ${sessionsTab === 'past' ? activeCardBorderCls : cardBorderCls}`}
             >
               <p className="text-[11px] font-semibold text-stone-500">
                 {t(locale, 'pastSessions')}
               </p>
-              <p className="mt-1 text-2xl font-bold text-emerald-800">{pastSessions.length}</p>
+              <p className={`mt-1 text-2xl font-bold ${isGold ? 'text-[#9A6E14]' : 'text-emerald-800'}`}>
+                {pastSessions.length}
+              </p>
               <p className="mt-0.5 text-[11px] text-stone-600">
                 {pastSessions.reduce((acc, s) => acc + s.durationMinutes, 0)} {t(locale, 'minutes')}
               </p>
             </button>
 
-            <div className="rounded-2xl border border-parchment-300 bg-white p-4 shadow-sm">
+            <div className={`rounded-2xl border p-4 shadow-sm ${cardBorderCls}`}>
               <p className="text-[11px] font-semibold text-stone-500">
                 {isTeacherMode
                   ? locale === 'ar'
@@ -434,18 +444,36 @@ export function StudentSessionsView({
             </div>
 
             {!isTeacherMode && (
-              <div className="rounded-2xl border border-emerald-800/20 bg-emerald-50/70 p-4 shadow-sm">
-                <p className="text-[11px] font-semibold text-emerald-900">
+              <div
+                className={`rounded-2xl border p-4 shadow-sm ${
+                  isGold
+                    ? 'border-gold-400/70 bg-gold-50/90'
+                    : 'border-emerald-800/20 bg-emerald-50/70'
+                }`}
+              >
+                <p
+                  className={`text-[11px] font-semibold ${
+                    isGold ? 'text-[#7A540E]' : 'text-emerald-900'
+                  }`}
+                >
                   {locale === 'ar' ? 'مجال التركيز القادم' : 'Next Focus Area'}
                 </p>
-                <p className="mt-1 text-lg font-extrabold text-emerald-950">
+                <p
+                  className={`mt-1 text-lg font-extrabold ${
+                    isGold ? 'text-[#5F410A]' : 'text-emerald-950'
+                  }`}
+                >
                   {topFocusMeta
                     ? topFocusMeta[locale]
                     : locale === 'ar'
                       ? 'استمر في التلاوة!'
                       : 'Keep Reciting!'}
                 </p>
-                <p className="mt-0.5 text-[11px] text-emerald-900/80">
+                <p
+                  className={`mt-0.5 text-[11px] ${
+                    isGold ? 'text-[#7A540E]/85' : 'text-emerald-900/80'
+                  }`}
+                >
                   {topFocusMeta
                     ? locale === 'ar'
                       ? 'بناءً على ملاحظات معلميك'
@@ -498,7 +526,7 @@ export function StudentSessionsView({
                     type="button"
                     disabled={savingLangs || myLanguages.length === 0 || !isMyLangsDirty}
                     onClick={handleSaveMyLanguages}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-bold text-white transition hover:bg-emerald-900 disabled:opacity-45"
+                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition disabled:opacity-45 ${primaryBtnCls}`}
                   >
                     <Save aria-hidden="true" className="h-3.5 w-3.5" />
                     {locale === 'ar' ? 'حفظ لغاتي' : 'Save Languages'}
@@ -525,7 +553,9 @@ export function StudentSessionsView({
                       }}
                       className={`min-h-[40px] rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                         selected
-                          ? 'bg-emerald-800 text-white shadow-sm'
+                          ? isGold
+                            ? 'bg-[#9A6E14] text-white shadow-sm'
+                            : 'bg-emerald-800 text-white shadow-sm'
                           : 'border border-parchment-300 bg-parchment-50 text-emerald-950 hover:bg-parchment-200'
                       }`}
                     >
@@ -589,7 +619,9 @@ export function StudentSessionsView({
                 <div
                   role="tablist"
                   aria-label={locale === 'ar' ? 'أقسام الجلسات' : 'Sessions Sections'}
-                  className="mb-4 inline-flex w-full gap-1.5 rounded-2xl bg-parchment-200 p-1.5 sm:w-auto"
+                  className={`mb-4 inline-flex w-full gap-1.5 rounded-2xl p-1.5 sm:w-auto ${
+                    isGold ? 'border border-gold-400/50 bg-gold-50' : 'bg-parchment-200'
+                  }`}
                 >
                   <button
                     type="button"
@@ -600,8 +632,12 @@ export function StudentSessionsView({
                     onClick={() => setSessionsTab('upcoming')}
                     className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-5 py-2 text-xs font-bold transition sm:flex-initial ${
                       sessionsTab === 'upcoming'
-                        ? 'bg-emerald-800 text-white shadow-sm'
-                        : 'text-emerald-950 hover:bg-white/70'
+                        ? isGold
+                          ? 'bg-[#9A6E14] text-white shadow-sm'
+                          : 'bg-emerald-800 text-white shadow-sm'
+                        : isGold
+                          ? 'text-[#5F410A] hover:bg-white/80'
+                          : 'text-emerald-950 hover:bg-white/70'
                     }`}
                   >
                     <Calendar aria-hidden="true" className="h-4 w-4" />
@@ -626,8 +662,12 @@ export function StudentSessionsView({
                     onClick={() => setSessionsTab('past')}
                     className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-5 py-2 text-xs font-bold transition sm:flex-initial ${
                       sessionsTab === 'past'
-                        ? 'bg-emerald-800 text-white shadow-sm'
-                        : 'text-emerald-950 hover:bg-white/70'
+                        ? isGold
+                          ? 'bg-[#9A6E14] text-white shadow-sm'
+                          : 'bg-emerald-800 text-white shadow-sm'
+                        : isGold
+                          ? 'text-[#5F410A] hover:bg-white/80'
+                          : 'text-emerald-950 hover:bg-white/70'
                     }`}
                   >
                     <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
@@ -661,7 +701,7 @@ export function StudentSessionsView({
                           <button
                             type="button"
                             onClick={onBrowseTeachers}
-                            className="inline-flex min-h-[40px] items-center rounded-xl bg-emerald-800 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-900"
+                            className={`inline-flex min-h-[40px] items-center rounded-xl px-4 py-2 text-xs font-bold ${primaryBtnCls}`}
                           >
                             {locale === 'ar' ? 'تصفح المعلمين واحجز الآن' : 'Browse Teachers & Book'}
                           </button>

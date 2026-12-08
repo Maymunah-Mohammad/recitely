@@ -355,9 +355,10 @@ export default function TeacherHubPage() {
   const isInActiveSession = activeSessions.length > 0 || ringingCalls.length > 0;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      {/* Cambly-style Go Online Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-parchment-300 bg-emerald-950 p-6 text-white shadow-lg">
+    <div className="min-h-[calc(100vh-5rem)] bg-gradient-to-b from-emerald-50/80 via-emerald-50/25 to-parchment-100">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+        {/* Cambly-style Go Online Header */}
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border-2 border-emerald-700/60 bg-gradient-to-br from-emerald-950 via-emerald-900 to-emerald-800 p-6 text-white shadow-lg">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-gold-400">
@@ -1016,6 +1017,7 @@ export default function TeacherHubPage() {
             )}
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

@@ -129,7 +129,13 @@ export function Navbar() {
     <>
       <header
         role="banner"
-        className="sticky top-0 z-40 border-b border-parchment-300/90 bg-parchment-50/95 backdrop-blur-md"
+        className={`sticky top-0 z-40 backdrop-blur-md transition-colors ${
+          isActive('/student')
+            ? 'border-b-2 border-gold-500 bg-gold-50/95'
+            : user?.role === 'TEACHER' && isActive('/teacher')
+              ? 'border-b-2 border-emerald-800 bg-emerald-50/90'
+              : 'border-b border-parchment-300/90 bg-parchment-50/95'
+        }`}
       >
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
           {/* Brand */}
@@ -258,14 +264,20 @@ export function Navbar() {
                   aria-expanded={userMenuOpen}
                   onClick={() => setUserMenuOpen((prev) => !prev)}
                   className={`flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-semibold transition ${
-                    userMenuOpen || isActive('/teacher') || isActive('/student')
-                      ? 'border-emerald-800 bg-emerald-50 text-emerald-950 shadow-sm'
-                      : 'border-parchment-300 bg-white text-emerald-950 hover:border-emerald-700'
+                    isActive('/student')
+                      ? 'border-gold-500 bg-gold-50 text-[#5F410A] shadow-sm'
+                      : userMenuOpen || isActive('/teacher')
+                        ? 'border-emerald-800 bg-emerald-50 text-emerald-950 shadow-sm'
+                        : 'border-parchment-300 bg-white text-emerald-950 hover:border-emerald-700'
                   }`}
                 >
                   <span
                     aria-hidden="true"
-                    className="relative flex h-6 w-6 items-center justify-center rounded-full bg-emerald-800/15 text-xs font-bold text-emerald-900"
+                    className={`relative flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
+                      isActive('/student')
+                        ? 'bg-[#9A6E14]/20 text-[#7A540E]'
+                        : 'bg-emerald-800/15 text-emerald-900'
+                    }`}
                   >
                     {user.name.charAt(0)}
                     {user.role === 'TEACHER' && (
@@ -334,13 +346,13 @@ export function Navbar() {
                               role="menuitem"
                               href="/student"
                               onClick={() => setUserMenuOpen(false)}
-                              className="flex min-h-[42px] items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold text-emerald-950 transition hover:bg-emerald-50"
+                              className="flex min-h-[42px] items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold text-[#7A540E] transition hover:bg-gold-50"
                             >
                               <span className="inline-flex items-center gap-2">
-                                <GraduationCap aria-hidden="true" className="h-4 w-4" />
+                                <GraduationCap aria-hidden="true" className="h-4 w-4 text-[#9A6E14]" />
                                 {locale === 'ar' ? 'صفحتي كطالب' : 'My Student Page'}
                               </span>
-                              <span className="rounded-full bg-gold-50 px-2 py-0.5 text-[10px] font-extrabold text-gold-600">
+                              <span className="rounded-full border border-gold-400/60 bg-gold-50 px-2 py-0.5 text-[10px] font-extrabold text-[#7A540E]">
                                 {user.minuteBalance ?? 0} {locale === 'ar' ? 'د' : 'm'}
                               </span>
                             </Link>
