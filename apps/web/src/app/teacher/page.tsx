@@ -81,7 +81,7 @@ export default function TeacherHubPage() {
       api.listMySessions(),
       api.getMyTeacherEarnings().catch(() => null),
     ]);
-    setSessions(res.sessions);
+    setSessions(res.sessions.filter((s) => s.teacherId === user.id));
     if (earnRes) setEarnings(earnRes);
   }, [api, user]);
 

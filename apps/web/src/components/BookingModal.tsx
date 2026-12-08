@@ -286,7 +286,7 @@ export function BookingModal({ teacher, type, onClose }: BookingModalProps) {
       if (type === 'INSTANT') {
         router.push(`/session/${res.session.id}`);
       } else {
-        router.push('/dashboard');
+        router.push(user.role === 'TEACHER' ? '/student' : '/dashboard');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong');

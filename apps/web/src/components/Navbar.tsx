@@ -9,6 +9,7 @@ import {
   CalendarDays,
   ChevronDown,
   Globe,
+  GraduationCap,
   Home,
   LogOut,
   Menu,
@@ -163,14 +164,16 @@ export function Navbar() {
               <Home aria-hidden="true" className="h-4 w-4" />
               {locale === 'ar' ? 'الرئيسية' : 'Home'}
             </Link>
-            <Link
-              href="/teachers"
-              aria-current={isActive('/teachers') ? 'page' : undefined}
-              className={navLinkClass('/teachers')}
-            >
-              <Users aria-hidden="true" className="h-4 w-4" />
-              {t(locale, 'discoverTeachers')}
-            </Link>
+            {user?.role !== 'TEACHER' && (
+              <Link
+                href="/teachers"
+                aria-current={isActive('/teachers') ? 'page' : undefined}
+                className={navLinkClass('/teachers')}
+              >
+                <Users aria-hidden="true" className="h-4 w-4" />
+                {t(locale, 'discoverTeachers')}
+              </Link>
+            )}
             {user && (
               <Link
                 href="/schedule"
@@ -191,22 +194,24 @@ export function Navbar() {
                 {t(locale, 'mySessions')}
               </Link>
             )}
-            <Link
-              href="/billing"
-              aria-current={isActive('/billing') ? 'page' : undefined}
-              className={navLinkClass('/billing')}
-            >
-              <Wallet aria-hidden="true" className="h-4 w-4" />
-              <span>
-                {user && user.role === 'STUDENT'
-                  ? locale === 'ar'
-                    ? `الباقات (${user.minuteBalance ?? 0} د)`
-                    : `Plans (${user.minuteBalance ?? 0}m)`
-                  : locale === 'ar'
-                    ? 'الباقات'
-                    : 'Plans'}
-              </span>
-            </Link>
+            {user?.role !== 'TEACHER' && (
+              <Link
+                href="/billing"
+                aria-current={isActive('/billing') ? 'page' : undefined}
+                className={navLinkClass('/billing')}
+              >
+                <Wallet aria-hidden="true" className="h-4 w-4" />
+                <span>
+                  {user && user.role === 'STUDENT'
+                    ? locale === 'ar'
+                      ? `الباقات (${user.minuteBalance ?? 0} د)`
+                      : `Plans (${user.minuteBalance ?? 0}m)`
+                    : locale === 'ar'
+                      ? 'الباقات'
+                      : 'Plans'}
+                </span>
+              </Link>
+            )}
             {user?.role === 'ADMIN' && (
               <Link
                 href="/admin"
@@ -252,8 +257,8 @@ export function Navbar() {
                   aria-expanded={userMenuOpen}
                   onClick={() => setUserMenuOpen((prev) => !prev)}
                   className={`flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-semibold transition ${
-                    userMenuOpen || isActive('/teacher')
-                      ? 'border-emerald-800 bg-emerald-50 text-emerald-950 shadow-xs'
+                    userMenuOpen || isActive('/teacher') || isActive('/student')
+                      ? 'border-emerald-800 bg-emerald-50 text-emerald-950 shadow-sm'
                       : 'border-parchment-300 bg-white text-emerald-950 hover:border-emerald-700'
                   }`}
                 >
@@ -292,22 +297,49 @@ export function Navbar() {
 
                     <div className="py-1">
                       {user.role === 'TEACHER' && (
-                        <Link
-                          role="menuitem"
-                          href="/teacher"
-                          onClick={() => setUserMenuOpen(false)}
-                          className={`flex min-h-[42px] items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                            isActive('/teacher')
-                              ? 'bg-emerald-800 text-white'
-                              : 'text-emerald-950 hover:bg-emerald-50'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-2">
-                            <Radio aria-hidden="true" className="h-4 w-4" />
-                            {t(locale, 'teacherHub')}
-                          </span>
-                          {renderTeacherStatusIndicator(isActive('/teacher'))}
-                        </Link>
+                        <>
+                          <Link
+                            role="menuitem"
+                            href="/teacher"
+                            onClick={() => setUserMenuOpen(false)}
+                            className={`flex min-h-[42px] items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                              isActive('/teacher')
+                                ? 'bg-emerald-800 text-white'
+                                : 'text-emerald-950 hover:bg-emerald-50'
+                            }`}
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <Radio aria-hidden="true" className="h-4 w-4" />
+                              {t(locale, 'teacherHub')}
+                            </span>
+                            {renderTeacherStatusIndicator(isActive('/teacher'))}
+                          </Link>
+
+                          <Link
+                            role="menuitem"
+                            href="/student"
+                            onClick={() => setUserMenuOpen(false)}
+                            className={`flex min-h-[42px] items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                              isActive('/student')
+                                ? 'bg-emerald-800 text-white'
+                                : 'text-emerald-950 hover:bg-emerald-50'
+                            }`}
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <GraduationCap aria-hidden="true" className="h-4 w-4" />
+                              {locale === 'ar' ? 'صفحتي كطالب' : 'My Student Page'}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                                isActive('/student')
+                                  ? 'bg-gold-400 text-emerald-950'
+                                  : 'bg-gold-50 text-gold-600'
+                              }`}
+                            >
+                              {user.minuteBalance ?? 0} {locale === 'ar' ? 'د' : 'm'}
+                            </span>
+                          </Link>
+                        </>
                       )}
 
                       <Link
@@ -338,19 +370,21 @@ export function Navbar() {
                         {t(locale, 'schedule')}
                       </Link>
 
-                      <Link
-                        role="menuitem"
-                        href="/billing"
-                        onClick={() => setUserMenuOpen(false)}
-                        className={`flex min-h-[42px] items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                          isActive('/billing')
-                            ? 'bg-emerald-800 text-white'
-                            : 'text-emerald-950 hover:bg-parchment-100'
-                        }`}
-                      >
-                        <Wallet aria-hidden="true" className="h-4 w-4" />
-                        {locale === 'ar' ? 'الباقات والرصيد' : 'Plans & Wallet'}
-                      </Link>
+                      {user.role !== 'TEACHER' && (
+                        <Link
+                          role="menuitem"
+                          href="/billing"
+                          onClick={() => setUserMenuOpen(false)}
+                          className={`flex min-h-[42px] items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                            isActive('/billing')
+                              ? 'bg-emerald-800 text-white'
+                              : 'text-emerald-950 hover:bg-parchment-100'
+                          }`}
+                        >
+                          <Wallet aria-hidden="true" className="h-4 w-4" />
+                          {locale === 'ar' ? 'الباقات والرصيد' : 'Plans & Wallet'}
+                        </Link>
+                      )}
 
                       {user.role === 'ADMIN' && (
                         <Link
@@ -513,17 +547,19 @@ export function Navbar() {
                   </span>
                 </Link>
 
-                <Link
-                  href="/teachers"
-                  aria-current={isActive('/teachers') ? 'page' : undefined}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={drawerLinkClass('/teachers')}
-                >
-                  <span className="flex items-center gap-3">
-                    <Users aria-hidden="true" className="h-4 w-4" />
-                    {t(locale, 'discoverTeachers')}
-                  </span>
-                </Link>
+                {user?.role !== 'TEACHER' && (
+                  <Link
+                    href="/teachers"
+                    aria-current={isActive('/teachers') ? 'page' : undefined}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={drawerLinkClass('/teachers')}
+                  >
+                    <span className="flex items-center gap-3">
+                      <Users aria-hidden="true" className="h-4 w-4" />
+                      {t(locale, 'discoverTeachers')}
+                    </span>
+                  </Link>
+                )}
 
                 {user && (
                   <Link
@@ -553,37 +589,62 @@ export function Navbar() {
                   </Link>
                 )}
 
-                <Link
-                  href="/billing"
-                  aria-current={isActive('/billing') ? 'page' : undefined}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={drawerLinkClass('/billing')}
-                >
-                  <span className="flex items-center gap-3">
-                    <Wallet aria-hidden="true" className="h-4 w-4" />
-                    {user && user.role === 'STUDENT'
-                      ? locale === 'ar'
-                        ? `الباقات (${user.minuteBalance ?? 0} د)`
-                        : `Plans (${user.minuteBalance ?? 0}m)`
-                      : locale === 'ar'
-                        ? 'الباقات'
-                        : 'Plans'}
-                  </span>
-                </Link>
-
-                {user?.role === 'TEACHER' && (
+                {user?.role !== 'TEACHER' && (
                   <Link
-                    href="/teacher"
-                    aria-current={isActive('/teacher') ? 'page' : undefined}
+                    href="/billing"
+                    aria-current={isActive('/billing') ? 'page' : undefined}
                     onClick={() => setMobileMenuOpen(false)}
-                    className={drawerLinkClass('/teacher')}
+                    className={drawerLinkClass('/billing')}
                   >
                     <span className="flex items-center gap-3">
-                      <Radio aria-hidden="true" className="h-4 w-4" />
-                      {t(locale, 'teacherHub')}
+                      <Wallet aria-hidden="true" className="h-4 w-4" />
+                      {user && user.role === 'STUDENT'
+                        ? locale === 'ar'
+                          ? `الباقات (${user.minuteBalance ?? 0} د)`
+                          : `Plans (${user.minuteBalance ?? 0}m)`
+                        : locale === 'ar'
+                          ? 'الباقات'
+                          : 'Plans'}
                     </span>
-                    {renderTeacherStatusIndicator(isActive('/teacher'))}
                   </Link>
+                )}
+
+                {user?.role === 'TEACHER' && (
+                  <>
+                    <Link
+                      href="/teacher"
+                      aria-current={isActive('/teacher') ? 'page' : undefined}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={drawerLinkClass('/teacher')}
+                    >
+                      <span className="flex items-center gap-3">
+                        <Radio aria-hidden="true" className="h-4 w-4" />
+                        {t(locale, 'teacherHub')}
+                      </span>
+                      {renderTeacherStatusIndicator(isActive('/teacher'))}
+                    </Link>
+
+                    <Link
+                      href="/student"
+                      aria-current={isActive('/student') ? 'page' : undefined}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={drawerLinkClass('/student')}
+                    >
+                      <span className="flex items-center gap-3">
+                        <GraduationCap aria-hidden="true" className="h-4 w-4" />
+                        {locale === 'ar' ? 'صفحتي كطالب' : 'My Student Page'}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                          isActive('/student')
+                            ? 'bg-gold-400 text-emerald-950'
+                            : 'bg-gold-50 text-gold-600'
+                        }`}
+                      >
+                        {user.minuteBalance ?? 0} {locale === 'ar' ? 'د' : 'm'}
+                      </span>
+                    </Link>
+                  </>
                 )}
 
                 {user?.role === 'ADMIN' && (

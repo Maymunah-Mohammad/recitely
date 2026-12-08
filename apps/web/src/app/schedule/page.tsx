@@ -318,13 +318,23 @@ export default function SchedulePage() {
           </p>
         </div>
 
-        <Link
-          href="/teachers"
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-800 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-900"
-        >
-          <Plus aria-hidden="true" className="h-4 w-4" />
-          {locale === 'ar' ? 'احجز جلسة جديدة' : 'Book New Session'}
-        </Link>
+        {user?.role === 'TEACHER' ? (
+          <Link
+            href="/teacher"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-800 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-900"
+          >
+            <GraduationCap aria-hidden="true" className="h-4 w-4" />
+            {locale === 'ar' ? 'إدارة أوقات التوفّر' : 'Manage Availability'}
+          </Link>
+        ) : (
+          <Link
+            href="/teachers"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-800 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-900"
+          >
+            <Plus aria-hidden="true" className="h-4 w-4" />
+            {locale === 'ar' ? 'احجز جلسة جديدة' : 'Book New Session'}
+          </Link>
+        )}
       </div>
 
       {/* Color Legend & Role Filter Bar */}
