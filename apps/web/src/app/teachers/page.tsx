@@ -298,24 +298,27 @@ export default function TeachersPage() {
               />
               {locale === 'ar' ? 'تعليم الأطفال' : 'Kids Lessons'}
             </label>
-            <button
-              type="button"
-              aria-pressed={onlineOnly}
-              onClick={() => setOnlineOnly(!onlineOnly)}
-              className={`inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-bold transition ${
+            <label
+              className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-bold transition ${
                 onlineOnly
-                  ? 'bg-emerald-800 text-white shadow-sm'
-                  : 'border border-emerald-800/30 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                  ? 'border-emerald-800 bg-emerald-800 text-white shadow-sm'
+                  : 'border-emerald-800/30 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
               }`}
             >
+              <input
+                type="checkbox"
+                checked={onlineOnly}
+                onChange={(e) => setOnlineOnly(e.target.checked)}
+                className="h-4 w-4 accent-emerald-800"
+              />
               <span
                 aria-hidden="true"
-                className={`h-2.5 w-2.5 rounded-full ${
+                className={`h-2 w-2 rounded-full ${
                   onlineOnly ? 'bg-green-300' : 'bg-green-600 animate-pulse'
                 }`}
               />
               {t(locale, 'filterOnlineOnly')}
-            </button>
+            </label>
           </div>
 
           <div className="flex items-center gap-3 text-xs font-semibold text-stone-700">
