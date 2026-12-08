@@ -924,7 +924,13 @@ function AuthFormInner() {
             className="h-36 w-36 object-contain mix-blend-multiply"
           />
           <h1 className="mt-2 text-2xl font-bold text-emerald-950">
-            {locale === 'ar' ? 'الدخول إلى اتلُ' : 'Sign In to Recitely'}
+            {locale === 'ar' ? (
+              <>
+                الدخول إلى <span className="font-quran text-3xl">اتلُ</span>
+              </>
+            ) : (
+              'Sign In to Recitely'
+            )}
           </h1>
           <p className="mt-1 text-sm text-stone-500">{t(locale, 'brandTagline')}</p>
         </div>

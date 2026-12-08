@@ -119,10 +119,20 @@ export function Navbar() {
             />
             <div className="leading-tight">
               <div className="flex items-center gap-1.5">
-                <span className="text-xl font-extrabold tracking-tight text-emerald-950">
+                <span
+                  className={
+                    locale === 'ar'
+                      ? 'font-quran text-2xl font-bold leading-none text-emerald-950'
+                      : 'text-lg font-extrabold tracking-tight text-emerald-950'
+                  }
+                >
                   {locale === 'ar' ? 'اتلُ' : 'Recitely'}
                 </span>
-                <span className="rounded-md border border-gold-400/60 bg-gold-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-900">
+                <span
+                  className={`rounded-md border border-gold-400/60 bg-gold-50 px-1.5 py-0.5 font-bold text-emerald-900 ${
+                    locale === 'en' ? 'font-quran text-xs leading-none' : 'text-[11px]'
+                  }`}
+                >
                   {locale === 'ar' ? 'Recitely' : 'اتلُ'}
                 </span>
               </div>
@@ -345,10 +355,20 @@ export function Navbar() {
                     className="h-9 w-9 rounded-xl object-contain mix-blend-multiply"
                   />
                   <div className="flex items-center gap-1.5">
-                    <span className="text-lg font-extrabold text-emerald-950">
+                    <span
+                      className={
+                        locale === 'ar'
+                          ? 'font-quran text-2xl font-bold leading-none text-emerald-950'
+                          : 'text-lg font-extrabold text-emerald-950'
+                      }
+                    >
                       {locale === 'ar' ? 'اتلُ' : 'Recitely'}
                     </span>
-                    <span className="rounded-md border border-gold-400/50 bg-gold-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-900">
+                    <span
+                      className={`rounded-md border border-gold-400/50 bg-gold-50 px-1.5 py-0.5 font-bold text-emerald-900 ${
+                        locale === 'en' ? 'font-quran text-xs leading-none' : 'text-[10px]'
+                      }`}
+                    >
                       {locale === 'ar' ? 'Recitely' : 'اتلُ'}
                     </span>
                   </div>

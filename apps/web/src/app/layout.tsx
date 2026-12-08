@@ -58,7 +58,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   className="h-8 w-8 object-contain mix-blend-multiply"
                 />
                 <p className="font-bold text-emerald-950">
-                  اتلُ | Recitely — اقرأ وسمّع القرآن مباشرة مع معلمك
+                  <span className="font-quran text-base font-bold">اتلُ</span> | Recitely — اقرأ وسمّع القرآن مباشرة مع معلمك
                 </p>
               </div>
               <p className="mt-1 text-stone-600">
