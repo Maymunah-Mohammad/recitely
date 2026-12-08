@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Award,
   BookOpenCheck,
+  Lock,
   Mic,
   PhoneCall,
   ShieldCheck,
@@ -19,6 +20,7 @@ import { useApp } from '@/lib/context';
 import { TeacherCard } from '@/components/TeacherCard';
 import { BookingModal } from '@/components/BookingModal';
 import { BrandName } from '@/components/BrandName';
+import { PaymentLogos } from '@/components/PaymentLogos';
 
 export default function HomePage() {
   const { locale, api, user, onlineOverrides } = useApp();
@@ -117,6 +119,19 @@ export default function HomePage() {
                     <span>{item.label}</span>
                   </div>
                 ))}
+              </div>
+
+              {/* Accepted Payment Methods Trust Strip */}
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-parchment-300/80 bg-white/85 px-4 py-3 shadow-sm">
+                <div className="flex items-center gap-2 text-xs font-bold text-emerald-950">
+                  <Lock aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-800" />
+                  <span>
+                    {locale === 'ar'
+                      ? 'دفع إلكتروني آمن ومعتمد داخل السعودية وحول العالم:'
+                      : 'Trusted electronic payments in Saudi Arabia & worldwide:'}
+                  </span>
+                </div>
+                <PaymentLogos compact />
               </div>
             </div>
 
