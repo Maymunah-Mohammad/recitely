@@ -68,6 +68,8 @@ model TeacherProfile {
   reviewCount         Int                @default(0)
   totalSessions       Int                @default(0)
   ratePerMinuteHalala Int                @default(150) // 1.50 SAR/min = 90 SAR/hr
+  payoutMethod        String?            // SAUDI_SARIE | PAYPAL | WISE_PAYONEER
+  payoutDetailsJson   String?            // JSON: { provider, accountName, email, bankName, iban, country }
   bookingNoticeValue  Int                @default(2)
   bookingNoticeUnit   String             @default("HOURS") // MINUTES | HOURS | DAYS
   createdAt           DateTime           @default(now())

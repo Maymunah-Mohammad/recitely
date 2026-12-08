@@ -1,4 +1,50 @@
-import type { BillingPlanDTO } from './types';
+import type { BillingPlanDTO, TeacherPayoutMethod } from './types';
+
+export interface TeacherPayoutMethodMeta {
+  code: TeacherPayoutMethod;
+  titleAr: string;
+  titleEn: string;
+  regionAr: string;
+  regionEn: string;
+  badgeAr: string;
+  badgeEn: string;
+}
+
+export const TEACHER_PAYOUT_METHODS: TeacherPayoutMethodMeta[] = [
+  {
+    code: 'SAUDI_SARIE',
+    titleAr: 'التحويل البنكي المحلي (سريع)',
+    titleEn: 'Local Bank Transfer (SARIE)',
+    regionAr: 'للمعلمين داخل السعودية — تحويل مباشر إلى حسابك البنكي المحلي عبر نظام سريع (IBAN).',
+    regionEn: 'For teachers inside Saudi Arabia — direct local transfer via SARIE (Saudi IBAN).',
+    badgeAr: 'داخل السعودية',
+    badgeEn: 'Saudi Arabia',
+  },
+  {
+    code: 'PAYPAL',
+    titleAr: 'PayPal',
+    titleEn: 'PayPal',
+    regionAr: 'لمن هم في الخليج، الأردن، المغرب، أمريكا، وأوروبا.',
+    regionEn: 'For teachers in the Gulf, Jordan, Morocco, US, and Europe.',
+    badgeAr: 'الخليج • الأردن • المغرب • أمريكا وأوروبا',
+    badgeEn: 'Gulf • Jordan • Morocco • US & Europe',
+  },
+  {
+    code: 'WISE_PAYONEER',
+    titleAr: 'Wise أو Payoneer (تحويل بنكي دولي/محلي)',
+    titleEn: 'Wise or Payoneer (International / Local Bank)',
+    regionAr:
+      'يحل مشكلة باكستان، مصر، تونس، والجزائر؛ حيث يستلم المعلم أمواله مباشرة في حسابه البنكي المحلي بعملة بلده.',
+    regionEn:
+      'Solves payouts for Pakistan, Egypt, Tunisia, and Algeria — receive funds directly in your local bank account in your local currency.',
+    badgeAr: 'مصر • باكستان • تونس • الجزائر ودولي',
+    badgeEn: 'Egypt • Pakistan • Tunisia • Algeria & Global',
+  },
+];
+
+export function getPayoutMethodMeta(code: TeacherPayoutMethod): TeacherPayoutMethodMeta {
+  return TEACHER_PAYOUT_METHODS.find((m) => m.code === code) ?? TEACHER_PAYOUT_METHODS[0];
+}
 
 export const BILLING_PLANS: BillingPlanDTO[] = [
   // Monthly Minute Subscriptions (Cambly-style)

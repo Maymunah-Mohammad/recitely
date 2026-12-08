@@ -220,6 +220,17 @@ export const createCheckoutSchema = z.object({
   returnUrl: z.string().url().optional(),
 });
 
+export const teacherPayoutMethodEnum = z.enum(['SAUDI_SARIE', 'PAYPAL', 'WISE_PAYONEER']);
+
+export const teacherPayoutDetailsSchema = z.object({
+  provider: z.enum(['WISE', 'PAYONEER']).optional(),
+  accountName: z.string().trim().max(120).optional(),
+  email: z.string().trim().max(160).optional(),
+  bankName: z.string().trim().max(120).optional(),
+  iban: z.string().trim().max(64).optional(),
+  country: z.string().trim().max(80).optional(),
+});
+
 export const updateTeacherProfileSchema = z.object({
   headlineAr: z.string().max(140).optional(),
   headlineEn: z.string().max(140).optional(),
@@ -236,6 +247,8 @@ export const updateTeacherProfileSchema = z.object({
   specialties: z.array(specialtyEnum).min(1).optional(),
   spokenLanguages: z.array(languageEnum).min(1).optional(),
   acceptsFreeTrial: z.boolean().optional(),
+  payoutMethod: teacherPayoutMethodEnum.nullable().optional(),
+  payoutDetails: teacherPayoutDetailsSchema.nullable().optional(),
   bookingNoticeValue: z.number().int().min(0).max(365).optional(),
   bookingNoticeUnit: bookingNoticeUnitEnum.optional(),
 });

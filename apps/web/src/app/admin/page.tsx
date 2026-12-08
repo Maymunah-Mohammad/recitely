@@ -31,6 +31,7 @@ import {
   formatMoney,
   getLanguageLabel,
   getNoteCategoryMeta,
+  getPayoutMethodMeta,
   getQualityAlertMeta,
   getReportReasonLabel,
   getReportStatusMeta,
@@ -581,6 +582,24 @@ export default function AdminDashboardPage() {
                             )}
                             {e.payoutRef ? ` • #${e.payoutRef}` : ''}
                           </p>
+                          {e.payoutMethod ? (
+                            <p className="mt-1 text-[11px] font-semibold text-emerald-900">
+                              {locale === 'ar' ? 'طريقة التحويل: ' : 'Payout: '}
+                              {locale === 'ar'
+                                ? getPayoutMethodMeta(e.payoutMethod).titleAr
+                                : getPayoutMethodMeta(e.payoutMethod).titleEn}
+                              {e.payoutDetails?.provider ? ` (${e.payoutDetails.provider})` : ''}
+                              {e.payoutDetails?.bankName ? ` • ${e.payoutDetails.bankName}` : ''}
+                              {e.payoutDetails?.email ? ` • ${e.payoutDetails.email}` : ''}
+                              {e.payoutDetails?.iban ? ` • ${e.payoutDetails.iban}` : ''}
+                            </p>
+                          ) : (
+                            <p className="mt-1 text-[11px] font-semibold text-amber-800">
+                              {locale === 'ar'
+                                ? '⚠ لم يحدد المعلم طريقة استلام الأرباح بعد'
+                                : '⚠ Teacher has not set a payout method yet'}
+                            </p>
+                          )}
                         </div>
                         <div className="flex items-center gap-3">
                           <span className="text-sm font-extrabold text-emerald-950">

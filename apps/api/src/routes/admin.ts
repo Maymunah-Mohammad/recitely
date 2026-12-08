@@ -551,7 +551,17 @@ adminRouter.get('/overview', async (_req, res) => {
     }),
     prisma.teacherEarning.findMany({
       include: {
-        teacher: { select: { name: true } },
+        teacher: {
+          select: {
+            name: true,
+            teacherProfile: {
+              select: {
+                payoutMethod: true,
+                payoutDetailsJson: true,
+              },
+            },
+          },
+        },
         session: {
           select: {
             surahNumber: true,
@@ -633,21 +643,36 @@ adminRouter.get('/overview', async (_req, res) => {
         userName: tx.user?.name,
         userEmail: tx.user?.email,
       })),
-      teacherEarnings: teacherEarningsRaw.map((e) => ({
-        id: e.id,
-        teacherId: e.teacherId,
-        teacherName: e.teacher?.name,
-        sessionId: e.sessionId,
-        surahNumber: e.session?.surahNumber,
-        studentName: e.session?.student?.name,
-        minutesEarned: e.minutesEarned,
-        amountHalala: e.amountHalala,
-        currency: 'SAR' as const,
-        status: e.status === 'PAID' ? ('PAID' as const) : ('PENDING' as const),
-        paidAt: e.paidAt ? e.paidAt.toISOString() : null,
-        payoutRef: e.payoutRef,
-        createdAt: e.createdAt.toISOString(),
-      })),
+      teacherEarnings: teacherEarningsRaw.map((e) => {
+        const pm = e.teacher?.teacherProfile?.payoutMethod;
+        const payoutMethod =
+          pm === 'SAUDI_SARIE' || pm === 'PAYPAL' || pm === 'WISE_PAYONEER' ? pm : null;
+        let payoutDetails = null;
+        if (e.teacher?.teacherProfile?.payoutDetailsJson) {
+          try {
+            payoutDetails = JSON.parse(e.teacher.teacherProfile.payoutDetailsJson);
+          } catch {
+            payoutDetails = null;
+          }
+        }
+        return {
+          id: e.id,
+          teacherId: e.teacherId,
+          teacherName: e.teacher?.name,
+          sessionId: e.sessionId,
+          surahNumber: e.session?.surahNumber,
+          studentName: e.session?.student?.name,
+          minutesEarned: e.minutesEarned,
+          amountHalala: e.amountHalala,
+          currency: 'SAR' as const,
+          status: e.status === 'PAID' ? ('PAID' as const) : ('PENDING' as const),
+          paidAt: e.paidAt ? e.paidAt.toISOString() : null,
+          payoutRef: e.payoutRef,
+          payoutMethod,
+          payoutDetails,
+          createdAt: e.createdAt.toISOString(),
+        };
+      }),
     },
   };
 

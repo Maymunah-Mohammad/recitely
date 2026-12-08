@@ -202,6 +202,10 @@ teachersRouter.patch('/me/profile', requireAuth, requireTeacher, async (req, res
       ...(nextSpecialties ? { specialtiesJson: JSON.stringify(nextSpecialties) } : {}),
       ...(d.spokenLanguages ? { spokenLanguagesJson: JSON.stringify(d.spokenLanguages) } : {}),
       ...(d.acceptsFreeTrial !== undefined ? { acceptsFreeTrial: d.acceptsFreeTrial } : {}),
+      ...(d.payoutMethod !== undefined ? { payoutMethod: d.payoutMethod } : {}),
+      ...(d.payoutDetails !== undefined
+        ? { payoutDetailsJson: d.payoutDetails ? JSON.stringify(d.payoutDetails) : null }
+        : {}),
       ...(d.bookingNoticeValue !== undefined ? { bookingNoticeValue: d.bookingNoticeValue } : {}),
       ...(d.bookingNoticeUnit !== undefined ? { bookingNoticeUnit: d.bookingNoticeUnit } : {}),
     },

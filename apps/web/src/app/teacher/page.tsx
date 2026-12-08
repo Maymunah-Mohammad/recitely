@@ -33,6 +33,7 @@ import {
   type TeacherEarningsSummaryDTO,
 } from '@recitly/shared';
 import { useApp } from '@/lib/context';
+import { TeacherPayoutSettingsCard } from '@/components/TeacherPayoutSettingsCard';
 
 export default function TeacherHubPage() {
   const { locale, user, loadingAuth, api, refreshUser, socket, announce, setUnsavedGuard } = useApp();
@@ -676,6 +677,9 @@ export default function TeacherHubPage() {
             </div>
           </section>
         )}
+
+        {/* Teacher Payout Methods (Saudi SARIE, PayPal, Wise / Payoneer) */}
+        <TeacherPayoutSettingsCard />
 
         {/* Advance Booking Notice Settings Card */}
         <div className="rounded-3xl border border-emerald-800/20 bg-emerald-50/60 p-5 shadow-sm lg:col-span-12">

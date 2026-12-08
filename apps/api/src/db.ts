@@ -20,6 +20,8 @@ import {
   type SessionType,
   type SpecialtyCode,
   type TeacherCardDTO,
+  type TeacherPayoutDetailsDTO,
+  type TeacherPayoutMethod,
   type TeacherProfileDTO,
   type UserDTO,
 } from '@recitly/shared';
@@ -89,6 +91,8 @@ export function serializeTeacherProfile(
     reviewCount: number;
     totalSessions: number;
     ratePerMinuteHalala?: number;
+    payoutMethod?: string | null;
+    payoutDetailsJson?: string | null;
     bookingNoticeValue: number;
     bookingNoticeUnit: string;
     availabilitySlots?: Array<{
@@ -100,7 +104,26 @@ export function serializeTeacherProfile(
     }>;
   },
   isInActiveSession = false,
+  includePrivatePayout = false,
 ): TeacherProfileDTO {
+  let parsedPayoutDetails: TeacherPayoutDetailsDTO | null = null;
+  if (includePrivatePayout && profile.payoutDetailsJson) {
+    try {
+      const obj = JSON.parse(profile.payoutDetailsJson);
+      if (obj && typeof obj === 'object') {
+        parsedPayoutDetails = obj as TeacherPayoutDetailsDTO;
+      }
+    } catch {
+      parsedPayoutDetails = null;
+    }
+  }
+  const parsedPayoutMethod: TeacherPayoutMethod | null =
+    includePrivatePayout &&
+    (profile.payoutMethod === 'SAUDI_SARIE' ||
+      profile.payoutMethod === 'PAYPAL' ||
+      profile.payoutMethod === 'WISE_PAYONEER')
+      ? profile.payoutMethod
+      : null;
   const spokenLanguages = parseJsonArray<LanguageCode>(profile.spokenLanguagesJson, []);
   const riwayat = parseJsonArray<RiwayahCode>(profile.riwayatJson, ['HAFS']);
   const rawIjazahRiwayat = parseJsonArray<RiwayahCode>(profile.ijazahRiwayatJson, []);
@@ -138,6 +161,12 @@ export function serializeTeacherProfile(
     reviewCount: profile.reviewCount,
     totalSessions: profile.totalSessions,
     ratePerMinuteHalala: profile.ratePerMinuteHalala ?? 150,
+    ...(includePrivatePayout
+      ? {
+          payoutMethod: parsedPayoutMethod,
+          payoutDetails: parsedPayoutDetails,
+        }
+      : {}),
     bookingNoticeValue: profile.bookingNoticeValue ?? 2,
     bookingNoticeUnit: (profile.bookingNoticeUnit === 'MINUTES' ||
     profile.bookingNoticeUnit === 'DAYS'
@@ -199,7 +228,7 @@ export function serializeUser(
     freeTrialTeacherIds: trialState?.freeTrialTeacherIds ?? [],
     avatarUrl: user.avatarUrl,
     teacherProfile: user.teacherProfile
-      ? serializeTeacherProfile(user.teacherProfile, isInActiveSession)
+      ? serializeTeacherProfile(user.teacherProfile, isInActiveSession, true)
       : null,
   };
 }

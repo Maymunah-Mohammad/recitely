@@ -94,6 +94,16 @@ export type SessionStatus =
 
 export type NoteCategory = 'HIFZ' | 'TAJWEED' | 'TASHKEEL' | 'GENERAL';
 export type BookingNoticeUnit = 'MINUTES' | 'HOURS' | 'DAYS';
+export type TeacherPayoutMethod = 'SAUDI_SARIE' | 'PAYPAL' | 'WISE_PAYONEER';
+
+export interface TeacherPayoutDetailsDTO {
+  provider?: 'WISE' | 'PAYONEER';
+  accountName?: string;
+  email?: string;
+  bankName?: string;
+  iban?: string;
+  country?: string;
+}
 
 export type ReportReason =
   | 'NO_SHOW_OR_LATE'
@@ -212,6 +222,8 @@ export interface TeacherProfileDTO {
   reviewCount: number;
   totalSessions: number;
   ratePerMinuteHalala?: number;
+  payoutMethod?: TeacherPayoutMethod | null;
+  payoutDetails?: TeacherPayoutDetailsDTO | null;
   bookingNoticeValue: number;
   bookingNoticeUnit: BookingNoticeUnit;
   availabilitySlots?: AvailabilitySlotDTO[];
@@ -546,6 +558,8 @@ export interface TeacherEarningItemDTO {
   status: 'PENDING' | 'PAID';
   paidAt: string | null;
   payoutRef: string | null;
+  payoutMethod?: TeacherPayoutMethod | null;
+  payoutDetails?: TeacherPayoutDetailsDTO | null;
   createdAt: string;
 }
 
