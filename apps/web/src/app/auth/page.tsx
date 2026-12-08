@@ -18,6 +18,7 @@ import {
   type UserDTO,
 } from '@recitly/shared';
 import { API_URL, useApp } from '@/lib/context';
+import { BrandName } from '@/components/BrandName';
 
 function GoogleLogoSvg() {
   return (
@@ -920,16 +921,18 @@ function AuthFormInner() {
         <div className="flex flex-col items-center text-center">
           <img
             src="/logo-full.png"
-            alt={locale === 'ar' ? 'شعار اتلُ Recitely' : 'Recitely Logo'}
+            alt={locale === 'ar' ? 'شعار اتلُ • Recitely' : 'اتلُ • Recitely Logo'}
             className="h-36 w-36 object-contain mix-blend-multiply"
           />
           <h1 className="mt-2 text-2xl font-bold text-emerald-950">
             {locale === 'ar' ? (
               <>
-                الدخول إلى <span className="font-quran text-3xl">اتلُ</span>
+                الدخول إلى <BrandName size="xl" />
               </>
             ) : (
-              'Sign In to Recitely'
+              <>
+                Sign In to <BrandName size="xl" />
+              </>
             )}
           </h1>
           <p className="mt-1 text-sm text-stone-500">{t(locale, 'brandTagline')}</p>

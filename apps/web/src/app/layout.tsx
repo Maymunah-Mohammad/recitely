@@ -5,11 +5,12 @@ import { AppProvider } from '@/lib/context';
 import { Navbar } from '@/components/Navbar';
 import { IncomingCallBanner } from '@/components/IncomingCallBanner';
 import { PaymentLogos } from '@/components/PaymentLogos';
+import { BrandName } from '@/components/BrandName';
 
 export const metadata: Metadata = {
-  title: 'اتلُ | Recitely — تلاوة وتسميع القرآن مباشرة مع معلم مجاز',
+  title: 'اتلُ • Recitely — تلاوة وتسميع القرآن مباشرة مع معلم مجاز',
   description:
-    'منصة اتلُ (Recitely) لتسميع القرآن وتصحيح التلاوة والتجويد مباشرة 1-on-1 مع معلمين ومعلمات مجازين — Live 1-on-1 Quran recitation, Hifz, and Tajweed.',
+    'منصة اتلُ • Recitely لتسميع القرآن وتصحيح التلاوة والتجويد مباشرة 1-on-1 مع معلمين ومعلمات مجازين — Live 1-on-1 Quran recitation, Hifz, and Tajweed.',
 };
 
 // WCAG 1.4.4 & BBC Mobile: NEVER disable user scaling / pinch-to-zoom!
@@ -58,8 +59,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   aria-hidden="true"
                   className="h-8 w-8 object-contain mix-blend-multiply"
                 />
-                <p className="font-bold text-emerald-950">
-                  <span className="font-quran text-base font-bold">اتلُ</span> | Recitely — اقرأ وسمّع القرآن مباشرة مع معلمك
+                <p className="flex flex-wrap items-center justify-center gap-1.5 font-bold text-emerald-950">
+                  <BrandName size="md" />
+                  <span>— اقرأ وسمّع القرآن مباشرة مع معلمك</span>
                 </p>
               </div>
               <p className="mt-1 text-stone-600">

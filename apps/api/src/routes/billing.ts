@@ -215,7 +215,7 @@ billingRouter.post('/checkout', requireAuth, async (req, res) => {
         body: JSON.stringify({
           amount: plan.priceSarHalala,
           currency: 'SAR',
-          description: `اتلُ Recitely — ${plan.nameAr} (${plan.minutes} دقيقة)`,
+          description: `اتلُ • Recitely — ${plan.nameAr} (${plan.minutes} دقيقة)`,
           callback_url: callbackUrl,
           success_url: callbackUrl,
           back_url: `${returnBase}?cancelled=1`,

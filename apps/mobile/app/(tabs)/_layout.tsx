@@ -73,7 +73,8 @@ export default function TabsLayout() {
           name="index"
           options={{
             title: t(locale, 'discoverTeachers'),
-            headerTitle: locale === 'ar' ? 'اتلُ | Recitely' : 'Recitely | اتلُ',
+            headerTitle: 'اتلُ • Recitely',
+            headerTitleStyle: { color: '#B2831D', fontWeight: '800' },
           }}
         />
         <Tabs.Screen
@@ -126,9 +127,7 @@ export default function TabsLayout() {
                     style={{ width: 34, height: 34, borderRadius: 8 }}
                     resizeMode="contain"
                   />
-                  <Text style={styles.brandTitle}>
-                    {locale === 'ar' ? 'اتلُ | Recitely' : 'Recitely | اتلُ'}
-                  </Text>
+                  <Text style={styles.brandTitle}>اتلُ • Recitely</Text>
                 </View>
 
                 <TouchableOpacity
@@ -390,7 +389,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  brandTitle: { fontSize: 18, fontWeight: '800', color: Colors.emeraldDark },
+  brandTitle: { fontSize: 18, fontWeight: '800', color: '#B2831D' },
   closeBtn: {
     minWidth: Colors.minTouchTarget,
     minHeight: Colors.minTouchTarget,

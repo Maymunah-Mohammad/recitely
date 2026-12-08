@@ -22,6 +22,7 @@ import {
 import { t } from '@recitly/shared';
 import { useApp } from '@/lib/context';
 import { AccessibilityMenu } from '@/components/AccessibilityMenu';
+import { BrandName } from '@/components/BrandName';
 
 export function Navbar() {
   const { locale, toggleLocale, user, logout, onlineOverrides, announce, attemptAction } = useApp();
@@ -132,7 +133,7 @@ export function Navbar() {
           {/* Brand */}
           <Link
             href="/"
-            aria-label={locale === 'ar' ? 'الصفحة الرئيسية — اتلُ Recitely' : 'Recitely Home'}
+            aria-label={locale === 'ar' ? 'الصفحة الرئيسية — اتلُ • Recitely' : 'اتلُ • Recitely Home'}
             className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-1"
           >
             <img
@@ -142,24 +143,7 @@ export function Navbar() {
               className="h-11 w-11 shrink-0 rounded-xl object-contain mix-blend-multiply"
             />
             <div className="leading-tight">
-              <div className="flex items-center gap-1.5">
-                <span
-                  className={
-                    locale === 'ar'
-                      ? 'font-quran text-2xl font-bold leading-none text-emerald-950'
-                      : 'text-lg font-extrabold tracking-tight text-emerald-950'
-                  }
-                >
-                  {locale === 'ar' ? 'اتلُ' : 'Recitely'}
-                </span>
-                <span
-                  className={`rounded-md border border-gold-400/60 bg-gold-50 px-1.5 py-0.5 font-bold text-emerald-900 ${
-                    locale === 'en' ? 'font-quran text-xs leading-none' : 'text-[11px]'
-                  }`}
-                >
-                  {locale === 'ar' ? 'Recitely' : 'اتلُ'}
-                </span>
-              </div>
+              <BrandName size="lg" />
               <p className="hidden text-xs text-stone-600 sm:block">
                 {t(locale, 'brandTagline')}
               </p>
@@ -483,24 +467,7 @@ export function Navbar() {
                     aria-hidden="true"
                     className="h-9 w-9 rounded-xl object-contain mix-blend-multiply"
                   />
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className={
-                        locale === 'ar'
-                          ? 'font-quran text-2xl font-bold leading-none text-emerald-950'
-                          : 'text-lg font-extrabold text-emerald-950'
-                      }
-                    >
-                      {locale === 'ar' ? 'اتلُ' : 'Recitely'}
-                    </span>
-                    <span
-                      className={`rounded-md border border-gold-400/50 bg-gold-50 px-1.5 py-0.5 font-bold text-emerald-900 ${
-                        locale === 'en' ? 'font-quran text-xs leading-none' : 'text-[10px]'
-                      }`}
-                    >
-                      {locale === 'ar' ? 'Recitely' : 'اتلُ'}
-                    </span>
-                  </div>
+                  <BrandName size="lg" />
                 </div>
                 <button
                   ref={closeDrawerBtnRef}

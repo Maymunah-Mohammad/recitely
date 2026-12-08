@@ -18,6 +18,7 @@ import { t, type SessionType, type TeacherCardDTO } from '@recitly/shared';
 import { useApp } from '@/lib/context';
 import { TeacherCard } from '@/components/TeacherCard';
 import { BookingModal } from '@/components/BookingModal';
+import { BrandName } from '@/components/BrandName';
 
 export default function HomePage() {
   const { locale, api, user, onlineOverrides } = useApp();
@@ -216,10 +217,12 @@ export default function HomePage() {
           <h2 className="text-center text-2xl font-bold text-emerald-950">
             {locale === 'ar' ? (
               <>
-                كيف تستخدم <span className="font-quran text-3xl">اتلُ</span> (Recitely) في ٣ خطوات؟
+                كيف تستخدم <BrandName size="xl" /> في ٣ خطوات؟
               </>
             ) : (
-              'How to Use Recitely in 3 Easy Steps'
+              <>
+                How to Use <BrandName size="xl" /> in 3 Easy Steps
+              </>
             )}
           </h2>
           <div className="mt-10 grid gap-6 md:grid-cols-3">
@@ -275,10 +278,12 @@ export default function HomePage() {
                 <h3 className="font-bold">
                   {locale === 'ar' ? (
                     <>
-                      جرّب <span className="font-quran text-xl">اتلُ</span> الآن بضغطة زر
+                      جرّب <BrandName size="lg" onDark /> الآن بضغطة زر
                     </>
                   ) : (
-                    'Try Recitely with One Click'
+                    <>
+                      Try <BrandName size="lg" onDark /> with One Click
+                    </>
                   )}
                 </h3>
                 <p className="text-xs text-white/85">

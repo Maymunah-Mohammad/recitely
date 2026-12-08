@@ -1,5 +1,5 @@
 const RESEND_API_KEY = process.env.RESEND_API_KEY || '';
-const EMAIL_FROM = process.env.EMAIL_FROM || 'اتلُ Recitely <onboarding@resend.dev>';
+const EMAIL_FROM = process.env.EMAIL_FROM || 'اتلُ • Recitely <onboarding@resend.dev>';
 
 export interface SendEmailResult {
   sent: boolean;
@@ -52,12 +52,12 @@ export async function sendPasswordResetEmail(params: {
 }) {
   const isAr = params.locale === 'ar';
   const subject = isAr
-    ? 'إعادة تعيين كلمة المرور — اتلُ | Recitely'
-    : 'Reset Your Password — Recitely';
+    ? 'إعادة تعيين كلمة المرور — اتلُ • Recitely'
+    : 'Reset Your Password — اتلُ • Recitely';
   const html = isAr
     ? `<div dir="rtl" style="font-family:sans-serif;max-width:520px;margin:auto;padding:24px;border:1px solid #e7e5e4;border-radius:16px">
          <h2 style="color:#064e3b">مرحباً ${params.name}،</h2>
-         <p style="color:#44403c;line-height:1.7">تلقّينا طلباً لإعادة تعيين كلمة المرور الخاصة بحسابك في <strong>اتلُ (Recitely)</strong>. اضغط الزر أدناه لاختيار كلمة مرور جديدة (صالح لمدة 30 دقيقة):</p>
+         <p style="color:#44403c;line-height:1.7">تلقّينا طلباً لإعادة تعيين كلمة المرور الخاصة بحسابك في <strong style="color:#B2831D">اتلُ • Recitely</strong>. اضغط الزر أدناه لاختيار كلمة مرور جديدة (صالح لمدة 30 دقيقة):</p>
          <p style="text-align:center;margin:24px 0"><a href="${params.resetUrl}" style="background:#065f46;color:#fff;padding:12px 28px;border-radius:10px;text-decoration:none;font-weight:bold">إعادة تعيين كلمة المرور</a></p>
          <p style="color:#78716c;font-size:12px">إذا لم تطلب ذلك، يمكنك تجاهل هذه الرسالة بأمان.</p>
        </div>`
@@ -117,12 +117,12 @@ export async function sendPaymentReceiptEmail(params: {
 }) {
   const isAr = params.locale === 'ar';
   const subject = isAr
-    ? `إيصال شحن ${params.minutesGranted} دقيقة — اتلُ | Recitely`
-    : `Receipt: ${params.minutesGranted} Minutes Added — Recitely`;
+    ? `إيصال شحن ${params.minutesGranted} دقيقة — اتلُ • Recitely`
+    : `Receipt: ${params.minutesGranted} Minutes Added — اتلُ • Recitely`;
   const html = isAr
     ? `<div dir="rtl" style="font-family:sans-serif;max-width:520px;margin:auto;padding:24px;border:1px solid #e7e5e4;border-radius:16px">
          <h2 style="color:#064e3b">شكراً لك ${params.name}!</h2>
-         <p style="color:#44403c;line-height:1.7">تم تأكيد دفعتك بنجاح وإضافة <strong>${params.minutesGranted} دقيقة</strong> إلى رصيدك في اتلُ (Recitely).</p>
+         <p style="color:#44403c;line-height:1.7">تم تأكيد دفعتك بنجاح وإضافة <strong>${params.minutesGranted} دقيقة</strong> إلى رصيدك في <strong style="color:#B2831D">اتلُ • Recitely</strong>.</p>
          <p style="color:#44403c"><strong>الباقة:</strong> ${params.planNameAr}<br/><strong>المبلغ:</strong> ${params.amountFormatted}</p>
        </div>`
     : `<div style="font-family:sans-serif;max-width:520px;margin:auto;padding:24px;border:1px solid #e7e5e4;border-radius:16px">

@@ -43,6 +43,7 @@ import {
   type SessionStatus,
 } from '@recitly/shared';
 import { useApp } from '@/lib/context';
+import { BrandName } from '@/components/BrandName';
 
 type AdminTab = 'quality' | 'billing' | 'teachers' | 'students' | 'sessions' | 'languages';
 
@@ -149,9 +150,15 @@ export default function AdminDashboardPage() {
           {locale === 'ar' ? 'هذه الصفحة مخصصة لمدير المنصة فقط' : 'Admin Access Only'}
         </h1>
         <p className="mt-2 text-sm text-stone-700">
-          {locale === 'ar'
-            ? 'سجّل الدخول بحساب المدير للوصول إلى لوحة إدارة اتلُ (Recitely).'
-            : 'Please sign in with an Admin account to manage Recitely.'}
+          {locale === 'ar' ? (
+            <>
+              سجّل الدخول بحساب المدير للوصول إلى لوحة إدارة <BrandName size="sm" />.
+            </>
+          ) : (
+            <>
+              Please sign in with an Admin account to manage <BrandName size="sm" />.
+            </>
+          )}
         </p>
         <Link
           href="/auth"

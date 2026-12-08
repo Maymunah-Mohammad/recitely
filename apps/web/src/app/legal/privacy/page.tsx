@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { useApp } from '@/lib/context';
+import { BrandName } from '@/components/BrandName';
 
 export default function PrivacyPage() {
   const { locale } = useApp();
@@ -12,7 +13,15 @@ export default function PrivacyPage() {
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
       <div className="rounded-3xl border border-parchment-300 bg-white p-6 shadow-sm sm:p-10">
         <h1 className="text-2xl font-extrabold text-emerald-950">
-          {isAr ? 'سياسة الخصوصية — اتلُ (Recitely)' : 'Privacy Policy — Recitely'}
+          {isAr ? (
+            <>
+              سياسة الخصوصية — <BrandName size="xl" />
+            </>
+          ) : (
+            <>
+              Privacy Policy — <BrandName size="xl" />
+            </>
+          )}
         </h1>
         <p className="mt-1 text-xs text-stone-500">
           {isAr ? 'آخر تحديث: ديسمبر 2026' : 'Last updated: December 2026'}
