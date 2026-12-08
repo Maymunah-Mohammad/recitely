@@ -4,6 +4,7 @@ import './globals.css';
 import { AppProvider } from '@/lib/context';
 import { Navbar } from '@/components/Navbar';
 import { IncomingCallBanner } from '@/components/IncomingCallBanner';
+import { PaymentLogos } from '@/components/PaymentLogos';
 
 export const metadata: Metadata = {
   title: 'اتلُ | Recitely — تلاوة وتسميع القرآن مباشرة مع معلم مجاز',
@@ -84,9 +85,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   سياسة الإلغاء والاسترداد
                 </Link>
               </nav>
-              <p className="mt-2.5 text-[11px] text-stone-500">
-                وسائل الدفع المدعومة: مدى (mada) • Apple Pay • STC Pay • Visa • Mastercard
-              </p>
+              <div className="mt-3 flex justify-center">
+                <PaymentLogos compact />
+              </div>
             </div>
           </footer>
           <IncomingCallBanner />

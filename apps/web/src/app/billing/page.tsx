@@ -21,6 +21,7 @@ import {
   type StudentWalletDTO,
 } from '@recitly/shared';
 import { useApp } from '@/lib/context';
+import { PaymentLogos } from '@/components/PaymentLogos';
 
 function BillingPageInner() {
   const { locale, user, loadingAuth, api, refreshUser, announce } = useApp();
@@ -199,40 +200,31 @@ function BillingPageInner() {
         </div>
       )}
 
-      {/* Single Unified Payment Gateway Bar: Moyasar (Saudi Arabia & Worldwide) */}
+      {/* Single Unified Payment Gateway Bar (Saudi Arabia & Worldwide) */}
       <section className="mt-6 rounded-2xl border border-parchment-300 bg-white p-4 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-start gap-2.5">
             <CreditCard aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-emerald-800" />
             <div>
               <p className="text-xs font-extrabold text-emerald-950">
                 {locale === 'ar'
-                  ? 'الدفع الآمن عبر بوابة مُيسّر (Moyasar) — داخل السعودية وحول العالم'
-                  : 'Secure Checkout via Moyasar — Saudi Arabia & Worldwide'}
+                  ? 'الدفع الإلكتروني داخل السعودية وحول العالم'
+                  : 'Electronic Payments in Saudi Arabia & Worldwide'}
               </p>
               <p className="mt-0.5 text-[11px] text-stone-600">
                 {locale === 'ar'
-                  ? 'دفع مشفّر 100% بالريال السعودي — يُقبل الدفع بـ مدى، Apple Pay، STC Pay، وبطاقات Visa وMastercard الدولية من أي دولة في العالم.'
-                  : '100% encrypted checkout in SAR — accepts mada, Apple Pay, STC Pay, and international Visa & Mastercard worldwide.'}
+                  ? 'يُقبل الدفع بـ مدى، Apple Pay، STC Pay، وبطاقات Visa وMastercard الدولية من أي دولة في العالم.'
+                  : 'Accepts mada, Apple Pay, STC Pay, and international Visa & Mastercard from any country worldwide.'}
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-emerald-900">
-            {['مدى mada', 'Apple Pay', 'STC Pay', 'Visa', 'Mastercard'].map((method) => (
-              <span
-                key={method}
-                className="rounded-full border border-emerald-800/20 bg-emerald-50 px-2.5 py-1"
-              >
-                {method}
-              </span>
-            ))}
-          </div>
+          <PaymentLogos />
         </div>
         {wallet && !wallet.gateways.moyasar && (
           <p className="mt-2.5 rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-900">
             {locale === 'ar'
-              ? '⚡ وضع التجربة (Sandbox) مفعّل حالياً لاختبار الشحن الفوري بدون خصم حقيقي — وبمجرد إضافة مفتاح MOYASAR_SECRET_KEY ينتقل الدفع تلقائياً إلى بوابة مُيسّر الحية.'
-              : '⚡ Sandbox test mode is active — adding MOYASAR_SECRET_KEY automatically switches checkout to live Moyasar hosted payments.'}
+              ? '⚡ وضع التجربة (Sandbox) مفعّل حالياً لاختبار الشحن الفوري بدون خصم حقيقي — وبمجرد إضافة مفتاح MOYASAR_SECRET_KEY ينتقل الدفع تلقائياً إلى البوابة الحية.'
+              : '⚡ Sandbox test mode is active — adding MOYASAR_SECRET_KEY automatically switches checkout to live hosted payments.'}
           </p>
         )}
       </section>
