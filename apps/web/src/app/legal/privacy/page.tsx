@@ -12,7 +12,7 @@ export default function PrivacyPage() {
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
       <div className="rounded-3xl border border-parchment-300 bg-white p-6 shadow-sm sm:p-10">
         <h1 className="text-2xl font-extrabold text-emerald-950">
-          {isAr ? 'سياسة الخصوصية — Recitly' : 'Privacy Policy — Recitly'}
+          {isAr ? 'سياسة الخصوصية — اتلُ (Recitely)' : 'Privacy Policy — Recitely'}
         </h1>
         <p className="mt-1 text-xs text-stone-500">
           {isAr ? 'آخر تحديث: ديسمبر 2026' : 'Last updated: December 2026'}
@@ -58,8 +58,8 @@ export default function PrivacyPage() {
             </h2>
             <p className="mt-1">
               {isAr
-                ? 'يمكنك طلب تصدير بياناتك أو حذف حسابك نهائياً في أي وقت بالتواصل معنا عبر البريد support@recitly.app.'
-                : 'You may request data export or permanent account deletion at any time by contacting support@recitly.app.'}
+                ? 'يمكنك طلب تصدير بياناتك أو حذف حسابك نهائياً في أي وقت بالتواصل معنا عبر البريد support@recitely.app.'
+                : 'You may request data export or permanent account deletion at any time by contacting support@recitely.app.'}
             </p>
           </section>
         </div>

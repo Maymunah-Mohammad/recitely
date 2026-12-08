@@ -98,7 +98,7 @@ export default function ProfileScreen() {
       }
       const cleanBase = apiUrl.replace(/\/+$/, '');
       const mobileParam =
-        provider === 'huawei' ? `?mobileRedirect=${encodeURIComponent('recitly://auth')}` : '';
+        provider === 'huawei' ? `?mobileRedirect=${encodeURIComponent('recitely://auth')}` : '';
       await Linking.openURL(`${cleanBase}/api/auth/${provider}${mobileParam}`);
     } catch (err) {
       Alert.alert(

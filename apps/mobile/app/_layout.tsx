@@ -69,7 +69,7 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen
           name="session/[id]"
-          options={{ title: 'Recitly Live', headerBackTitle: 'Back' }}
+          options={{ title: 'اتلُ | Recitely Live', headerBackTitle: 'Back' }}
         />
       </Stack>
       <IncomingCallModal />

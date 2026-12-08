@@ -6,9 +6,9 @@ import { Navbar } from '@/components/Navbar';
 import { IncomingCallBanner } from '@/components/IncomingCallBanner';
 
 export const metadata: Metadata = {
-  title: 'Recitly — Live 1-on-1 Quran Recitation & Tajweed',
+  title: 'اتلُ | Recitely — تلاوة وتسميع القرآن مباشرة مع معلم مجاز',
   description:
-    'Cambly-style 1-on-1 live Quran recitation, Hifz tasmee, and Tajweed correction with certified teachers.',
+    'منصة اتلُ (Recitely) لتسميع القرآن وتصحيح التلاوة والتجويد مباشرة 1-on-1 مع معلمين ومعلمات مجازين — Live 1-on-1 Quran recitation, Hifz, and Tajweed.',
 };
 
 // WCAG 1.4.4 & BBC Mobile: NEVER disable user scaling / pinch-to-zoom!
@@ -50,9 +50,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             className="mt-12 border-t border-parchment-300 bg-white/85 py-7 text-center text-xs text-stone-700"
           >
             <div className="mx-auto max-w-7xl px-4 sm:px-6">
-              <p className="font-bold text-emerald-950">
-                Recitly — اقرأ وسمّع القرآن مباشرة مع معلمك
-              </p>
+              <div className="flex items-center justify-center gap-2">
+                <img
+                  src="/logo-mark.png"
+                  alt=""
+                  aria-hidden="true"
+                  className="h-8 w-8 object-contain mix-blend-multiply"
+                />
+                <p className="font-bold text-emerald-950">
+                  اتلُ | Recitely — اقرأ وسمّع القرآن مباشرة مع معلمك
+                </p>
+              </div>
               <p className="mt-1 text-stone-600">
                 موقع سهل وواضح للجميع، ويدعم المكفوفين وضعاف البصر من المعلمين والطلاب.
               </p>

@@ -55,5 +55,5 @@ initRealtime(server);
 startReminderScheduler();
 
 server.listen(port, '0.0.0.0', () => {
-  console.log(`Recitly API & Realtime server running on http://0.0.0.0:${port}`);
+  console.log(`Recitely (اتلُ) API & Realtime server running on http://0.0.0.0:${port}`);
 });

@@ -219,7 +219,7 @@ billingRouter.post('/checkout', requireAuth, async (req, res) => {
         body: JSON.stringify({
           amount: plan.priceSarHalala,
           currency: 'SAR',
-          description: `Recitly — ${plan.nameAr} (${plan.minutes} دقيقة)`,
+          description: `اتلُ Recitely — ${plan.nameAr} (${plan.minutes} دقيقة)`,
           callback_url: callbackUrl,
           success_url: callbackUrl,
           back_url: `${returnBase}?cancelled=1`,
@@ -292,7 +292,7 @@ billingRouter.post('/checkout', requireAuth, async (req, res) => {
       customer_email: user.email,
       'line_items[0][price_data][currency]': currency.toLowerCase(),
       'line_items[0][price_data][unit_amount]': String(amountMinor),
-      'line_items[0][price_data][product_data][name]': `Recitly — ${plan.nameEn} (${plan.minutes} min)`,
+      'line_items[0][price_data][product_data][name]': `Recitely — ${plan.nameEn} (${plan.minutes} min)`,
       'line_items[0][quantity]': '1',
       'metadata[transactionId]': txRecord.id,
       'metadata[userId]': user.id,

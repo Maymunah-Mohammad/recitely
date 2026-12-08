@@ -12,7 +12,7 @@ export default function RefundPage() {
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
       <div className="rounded-3xl border border-parchment-300 bg-white p-6 shadow-sm sm:p-10">
         <h1 className="text-2xl font-extrabold text-emerald-950">
-          {isAr ? 'سياسة الإلغاء والاسترداد — Recitly' : 'Cancellation & Refund Policy — Recitly'}
+          {isAr ? 'سياسة الإلغاء والاسترداد — اتلُ (Recitely)' : 'Cancellation & Refund Policy — Recitely'}
         </h1>
         <p className="mt-1 text-xs text-stone-500">
           {isAr ? 'آخر تحديث: ديسمبر 2026' : 'Last updated: December 2026'}
@@ -47,8 +47,8 @@ export default function RefundPage() {
             </h2>
             <p className="mt-1">
               {isAr
-                ? 'تواصل معنا عبر support@recitly.app مع ذكر رقم الفاتورة أو البريد الإلكتروني المسجّل، وسيتولى فريق الدعم معالجة طلبك خلال 24 ساعة.'
-                : 'Email support@recitly.app with your invoice reference or registered email, and our team will resolve your request within 24 hours.'}
+                ? 'تواصل معنا عبر support@recitely.app مع ذكر رقم الفاتورة أو البريد الإلكتروني المسجّل، وسيتولى فريق الدعم معالجة طلبك خلال 24 ساعة.'
+                : 'Email support@recitely.app with your invoice reference or registered email, and our team will resolve your request within 24 hours.'}
             </p>
           </section>
         </div>

@@ -108,20 +108,22 @@ export function Navbar() {
           {/* Brand */}
           <Link
             href="/"
-            aria-label={locale === 'ar' ? 'الصفحة الرئيسية — Recitly' : 'Recitly Home'}
+            aria-label={locale === 'ar' ? 'الصفحة الرئيسية — اتلُ Recitely' : 'Recitely Home'}
             className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-1"
           >
-            <div
+            <img
+              src="/logo-mark.png"
+              alt=""
               aria-hidden="true"
-              className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-800 text-gold-400 shadow-sm"
-            >
-              <BookOpen className="h-5 w-5" />
-            </div>
+              className="h-11 w-11 shrink-0 rounded-xl object-contain mix-blend-multiply"
+            />
             <div className="leading-tight">
               <div className="flex items-center gap-1.5">
-                <span className="text-lg font-bold tracking-tight text-emerald-950">Recitly</span>
-                <span className="rounded-md border border-gold-400/50 bg-gold-50 px-1.5 py-0.5 text-[11px] font-bold text-gold-600">
-                  {locale === 'ar' ? 'تلاوة مباشرة' : 'LIVE QURAN'}
+                <span className="text-xl font-extrabold tracking-tight text-emerald-950">
+                  {locale === 'ar' ? 'اتلُ' : 'Recitely'}
+                </span>
+                <span className="rounded-md border border-gold-400/60 bg-gold-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-900">
+                  {locale === 'ar' ? 'Recitely' : 'اتلُ'}
                 </span>
               </div>
               <p className="hidden text-xs text-stone-600 sm:block">
@@ -336,13 +338,20 @@ export function Navbar() {
               {/* Drawer Header */}
               <div className="flex items-center justify-between border-b border-parchment-300 pb-4">
                 <div className="flex items-center gap-2.5">
-                  <div
+                  <img
+                    src="/logo-mark.png"
+                    alt=""
                     aria-hidden="true"
-                    className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-800 text-gold-400"
-                  >
-                    <BookOpen className="h-4 w-4" />
+                    className="h-9 w-9 rounded-xl object-contain mix-blend-multiply"
+                  />
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-lg font-extrabold text-emerald-950">
+                      {locale === 'ar' ? 'اتلُ' : 'Recitely'}
+                    </span>
+                    <span className="rounded-md border border-gold-400/50 bg-gold-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-900">
+                      {locale === 'ar' ? 'Recitely' : 'اتلُ'}
+                    </span>
                   </div>
-                  <span className="text-base font-bold text-emerald-950">Recitly</span>
                 </div>
                 <button
                   ref={closeDrawerBtnRef}

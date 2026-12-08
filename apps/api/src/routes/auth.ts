@@ -569,7 +569,8 @@ authRouter.get('/huawei', (req, res) => {
   );
   const mobileRedirect =
     typeof req.query.mobileRedirect === 'string' &&
-    req.query.mobileRedirect.startsWith('recitly://')
+    (req.query.mobileRedirect.startsWith('recitely://') ||
+      req.query.mobileRedirect.startsWith('recitly://'))
       ? req.query.mobileRedirect
       : undefined;
 
@@ -631,7 +632,10 @@ authRouter.get('/huawei/callback', async (req, res) => {
     };
     webOrigin = resolveWebOrigin(decoded.webOrigin);
     if (decoded.redirectUri) redirectUri = decoded.redirectUri;
-    if (decoded.mobileRedirect?.startsWith('recitly://')) {
+    if (
+      decoded.mobileRedirect?.startsWith('recitely://') ||
+      decoded.mobileRedirect?.startsWith('recitly://')
+    ) {
       mobileRedirect = decoded.mobileRedirect;
     }
   } catch {

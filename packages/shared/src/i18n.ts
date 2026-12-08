@@ -2,7 +2,7 @@ import type { Locale } from './types';
 
 export const translations = {
   ar: {
-    brandName: 'Recitly',
+    brandName: 'اتلُ',
     brandTagline: 'اقرأ وسمّع القرآن مباشرة مع معلمك',
     heroTitle: 'اقرأ وسمّع القرآن مباشرة مع معلمك في أي وقت',
     heroSubtitle:
@@ -83,7 +83,7 @@ export const translations = {
     minutes: 'دقيقة',
   },
   en: {
-    brandName: 'Recitly',
+    brandName: 'Recitely',
     brandTagline: 'Read and recite Quran live with your teacher',
     heroTitle: 'Read and Recite Quran Live with a Teacher Anytime',
     heroSubtitle:

@@ -214,7 +214,7 @@ export default function HomePage() {
       <section className="border-t border-parchment-300 bg-white py-14">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <h2 className="text-center text-2xl font-bold text-emerald-950">
-            {locale === 'ar' ? 'كيف تستخدم Recitly في ٣ خطوات؟' : 'How to Use Recitly in 3 Easy Steps'}
+            {locale === 'ar' ? 'كيف تستخدم اتلُ (Recitely) في ٣ خطوات؟' : 'How to Use Recitely in 3 Easy Steps'}
           </h2>
           <div className="mt-10 grid gap-6 md:grid-cols-3">
             {[
@@ -264,7 +264,7 @@ export default function HomePage() {
               <Sparkles aria-hidden="true" className="h-6 w-6 text-gold-400" />
               <div>
                 <h3 className="font-bold">
-                  {locale === 'ar' ? 'جرّب الموقع الآن بضغطة زر' : 'Try Recitly with One Click'}
+                  {locale === 'ar' ? 'جرّب اتلُ الآن بضغطة زر' : 'Try Recitely with One Click'}
                 </h3>
                 <p className="text-xs text-white/85">
                   {locale === 'ar'

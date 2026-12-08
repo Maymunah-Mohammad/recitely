@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Image,
   Modal,
   Platform,
   Pressable,
@@ -72,7 +73,7 @@ export default function TabsLayout() {
           name="index"
           options={{
             title: t(locale, 'discoverTeachers'),
-            headerTitle: 'Recitly',
+            headerTitle: locale === 'ar' ? 'اتلُ | Recitely' : 'Recitely | اتلُ',
           }}
         />
         <Tabs.Screen
@@ -120,10 +121,14 @@ export default function TabsLayout() {
               {/* Header */}
               <View style={styles.drawerHeader}>
                 <View style={styles.brandRow}>
-                  <View style={styles.brandIcon}>
-                    <Ionicons name="book-outline" size={20} color={Colors.gold} />
-                  </View>
-                  <Text style={styles.brandTitle}>Recitly</Text>
+                  <Image
+                    source={require('../../assets/icon.png')}
+                    style={{ width: 34, height: 34, borderRadius: 8 }}
+                    resizeMode="contain"
+                  />
+                  <Text style={styles.brandTitle}>
+                    {locale === 'ar' ? 'اتلُ | Recitely' : 'Recitely | اتلُ'}
+                  </Text>
                 </View>
 
                 <TouchableOpacity

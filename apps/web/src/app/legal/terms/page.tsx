@@ -12,7 +12,7 @@ export default function TermsPage() {
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
       <div className="rounded-3xl border border-parchment-300 bg-white p-6 shadow-sm sm:p-10">
         <h1 className="text-2xl font-extrabold text-emerald-950">
-          {isAr ? 'الشروط والأحكام — Recitly' : 'Terms & Conditions — Recitly'}
+          {isAr ? 'الشروط والأحكام — اتلُ (Recitely)' : 'Terms & Conditions — Recitely'}
         </h1>
         <p className="mt-1 text-xs text-stone-500">
           {isAr ? 'آخر تحديث: ديسمبر 2026' : 'Last updated: December 2026'}
@@ -25,8 +25,8 @@ export default function TermsPage() {
             </h2>
             <p className="mt-1">
               {isAr
-                ? 'منصة Recitly تقدّم جلسات تعليم وتسميع القرآن الكريم وتصحيح التلاوة والتجويد المباشرة (1-on-1) بين الطلاب ومعلمي القرآن الكريم المعتمدين عبر الويب وتطبيقات الجوال.'
-                : 'Recitly provides live 1-on-1 Quran recitation, memorization (Hifz), and Tajweed lessons connecting students with verified Quran teachers across Web and Mobile apps.'}
+                ? 'منصة اتلُ (Recitely) تقدّم جلسات تعليم وتسميع القرآن الكريم وتصحيح التلاوة والتجويد المباشرة (1-on-1) بين الطلاب ومعلمي القرآن الكريم المعتمدين عبر الويب وتطبيقات الجوال.'
+                : 'Recitely (اتلُ) provides live 1-on-1 Quran recitation, memorization (Hifz), and Tajweed lessons connecting students with verified Quran teachers across Web and Mobile apps.'}
             </p>
           </section>
 
@@ -48,7 +48,7 @@ export default function TermsPage() {
             <p className="mt-1">
               {isAr
                 ? 'يلتزم الطالب والمعلم باحترام وقت الجلسة والآداب الإسلامية. تتابع المنصة مؤشرات الجودة والالتزام بالمواعيد والبلاغات، وقد تقوم بتفعيل التسجيل الصوتي للجلسات مستقبلاً لأغراض ضبط الجودة والتدريب فقط وفق ضوابط خصوصية صارمة.'
-                : 'Both students and teachers must maintain respectful conduct and punctuality. Recitly monitors quality indicators, punctuality, and reports, and may enable cloud audio recording strictly for quality assurance.'}
+                : 'Both students and teachers must maintain respectful conduct and punctuality. Recitely monitors quality indicators, punctuality, and reports, and may enable cloud audio recording strictly for quality assurance.'}
             </p>
           </section>
 

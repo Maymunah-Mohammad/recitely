@@ -150,8 +150,8 @@ export default function AdminDashboardPage() {
         </h1>
         <p className="mt-2 text-sm text-stone-700">
           {locale === 'ar'
-            ? 'سجّل الدخول بحساب المدير للوصول إلى لوحة إدارة Recitly.'
-            : 'Please sign in with an Admin account to manage Recitly.'}
+            ? 'سجّل الدخول بحساب المدير للوصول إلى لوحة إدارة اتلُ (Recitely).'
+            : 'Please sign in with an Admin account to manage Recitely.'}
         </p>
         <Link
           href="/auth"
