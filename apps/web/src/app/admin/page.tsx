@@ -513,7 +513,7 @@ export default function AdminDashboardPage() {
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="rounded-2xl border border-emerald-800/20 bg-emerald-50/70 p-4">
                   <p className="text-[11px] font-bold text-emerald-900">
-                    {locale === 'ar' ? 'إيرادات ر.س (مُيسّر / محلي)' : 'SAR Revenue (Moyasar)'}
+                    {locale === 'ar' ? 'إجمالي الإيرادات (مُيسّر — ر.س)' : 'Total Revenue (Moyasar SAR)'}
                   </p>
                   <p className="mt-1 text-xl font-extrabold text-emerald-950">
                     {formatMoney(overview.billing.totalRevenueSarHalala, 'SAR', locale)}
@@ -521,10 +521,10 @@ export default function AdminDashboardPage() {
                 </div>
                 <div className="rounded-2xl border border-parchment-300 bg-white p-4">
                   <p className="text-[11px] font-bold text-stone-600">
-                    {locale === 'ar' ? 'إيرادات USD (Stripe)' : 'USD Revenue (Stripe)'}
+                    {locale === 'ar' ? 'العمليات المدفوعة' : 'Paid Transactions'}
                   </p>
                   <p className="mt-1 text-xl font-extrabold text-emerald-950">
-                    {formatMoney(overview.billing.totalRevenueUsdCents, 'USD', locale)}
+                    {overview.billing.paidTransactionsCount}
                   </p>
                 </div>
                 <div className="rounded-2xl border border-amber-300 bg-amber-50/80 p-4">

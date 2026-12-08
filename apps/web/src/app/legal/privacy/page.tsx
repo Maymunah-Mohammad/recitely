@@ -47,8 +47,8 @@ export default function PrivacyPage() {
             </h2>
             <p className="mt-1">
               {isAr
-                ? 'عند الدفع عبر مُيسّر أو Stripe لا تصل بيانات بطاقتك الائتمانية إلى خوادمنا إطلاقاً. وعند تسجيل الدخول عبر Google أو Huawei أو Apple نطلب فقط الاسم والبريد الإلكتروني الموثّق.'
-                : 'Card details are processed directly by Moyasar or Stripe and never touch our servers. When signing in via Google, Huawei ID, or Apple, we request only your name and verified email.'}
+                ? 'عند الدفع عبر بوابة مُيسّر (Moyasar) لا تصل بيانات بطاقتك الائتمانية إلى خوادمنا إطلاقاً. وعند تسجيل الدخول عبر Google أو Huawei أو Apple نطلب فقط الاسم والبريد الإلكتروني الموثّق.'
+                : 'Card details are processed directly by Moyasar and never touch our servers. When signing in via Google, Huawei ID, or Apple, we request only your name and verified email.'}
             </p>
           </section>
 

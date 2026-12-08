@@ -477,7 +477,7 @@ export interface StudentMushafMapDTO {
   surahs: SurahMasteryItemDTO[];
 }
 
-export type PaymentGateway = 'MOYASAR' | 'STRIPE' | 'SANDBOX';
+export type PaymentGateway = 'MOYASAR' | 'SANDBOX';
 export type BillingPlanType = 'SUBSCRIPTION' | 'TOPUP';
 
 export interface BillingPlanDTO {
@@ -526,7 +526,6 @@ export interface StudentWalletDTO {
   freeTrialsRemaining: number;
   gateways: {
     moyasar: boolean;
-    stripe: boolean;
     sandbox: boolean;
   };
   plans: BillingPlanDTO[];

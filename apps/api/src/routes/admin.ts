@@ -616,9 +616,7 @@ adminRouter.get('/overview', async (_req, res) => {
       paidPayoutsHalala,
       recentTransactions: recentTransactionsRaw.map((tx) => ({
         id: tx.id,
-        gateway: (tx.gateway === 'MOYASAR' || tx.gateway === 'STRIPE'
-          ? tx.gateway
-          : 'SANDBOX') as 'MOYASAR' | 'STRIPE' | 'SANDBOX',
+        gateway: (tx.gateway === 'MOYASAR' ? 'MOYASAR' : 'SANDBOX') as 'MOYASAR' | 'SANDBOX',
         planCode: tx.planCode,
         planType: tx.planType === 'TOPUP' ? ('TOPUP' as const) : ('SUBSCRIPTION' as const),
         minutesGranted: tx.minutesGranted,

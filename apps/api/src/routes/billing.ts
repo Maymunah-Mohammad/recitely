@@ -30,9 +30,7 @@ function serializeTx(tx: {
 }): PaymentTransactionDTO {
   return {
     id: tx.id,
-    gateway: (tx.gateway === 'MOYASAR' || tx.gateway === 'STRIPE'
-      ? tx.gateway
-      : 'SANDBOX') as PaymentGateway,
+    gateway: (tx.gateway === 'MOYASAR' ? 'MOYASAR' : 'SANDBOX') as PaymentGateway,
     planCode: tx.planCode,
     planType: tx.planType === 'TOPUP' ? 'TOPUP' : 'SUBSCRIPTION',
     minutesGranted: tx.minutesGranted,
@@ -52,7 +50,6 @@ function serializeTx(tx: {
 function getGatewayAvailability() {
   return {
     moyasar: Boolean(process.env.MOYASAR_SECRET_KEY),
-    stripe: Boolean(process.env.STRIPE_SECRET_KEY),
     sandbox: process.env.NODE_ENV !== 'production' || Boolean(process.env.ALLOW_SANDBOX_BILLING),
   };
 }
@@ -171,7 +168,7 @@ billingRouter.get('/wallet', requireAuth, async (req, res) => {
   });
 });
 
-// Create Checkout Session (Moyasar Invoice | Stripe Checkout | Sandbox Instant Credit)
+// Create Checkout Session (Moyasar Hosted Invoice — Saudi Arabia & Global | Sandbox dev fallback)
 billingRouter.post('/checkout', requireAuth, async (req, res) => {
   const parsed = createCheckoutSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -185,9 +182,8 @@ billingRouter.post('/checkout', requireAuth, async (req, res) => {
   if (!plan) return res.status(404).json({ error: 'الباقة المطلوبة غير موجودة' });
 
   const requestedGateway = parsed.data.gateway;
-  const currency: 'SAR' | 'USD' =
-    parsed.data.currency ?? (requestedGateway === 'STRIPE' ? 'USD' : 'SAR');
-  const amountMinor = currency === 'SAR' ? plan.priceSarHalala : plan.priceUsdCents;
+  const currency: 'SAR' = 'SAR';
+  const amountMinor = plan.priceSarHalala;
   const webBase = (process.env.WEB_URL || 'http://localhost:3001').replace(/\/+$/, '');
   const returnBase = parsed.data.returnUrl || `${webBase}/billing`;
 
@@ -269,90 +265,10 @@ billingRouter.post('/checkout', requireAuth, async (req, res) => {
     }
   }
 
-  // 2) Live Stripe Checkout Session (Global Visa/MC/Apple Pay)
-  if (requestedGateway === 'STRIPE' && process.env.STRIPE_SECRET_KEY) {
-    const txRecord = await prisma.paymentTransaction.create({
-      data: {
-        userId: user.id,
-        gateway: 'STRIPE',
-        planCode: plan.code,
-        planType: plan.type,
-        minutesGranted: plan.minutes,
-        amountMinor,
-        currency,
-        status: 'PENDING',
-      },
-    });
-
-    const form = new URLSearchParams({
-      mode: 'payment',
-      'payment_method_types[0]': 'card',
-      success_url: `${returnBase}?verify_tx=${txRecord.id}&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${returnBase}?cancelled=1`,
-      customer_email: user.email,
-      'line_items[0][price_data][currency]': currency.toLowerCase(),
-      'line_items[0][price_data][unit_amount]': String(amountMinor),
-      'line_items[0][price_data][product_data][name]': `Recitely — ${plan.nameEn} (${plan.minutes} min)`,
-      'line_items[0][quantity]': '1',
-      'metadata[transactionId]': txRecord.id,
-      'metadata[userId]': user.id,
-      'metadata[planCode]': plan.code,
-    });
-
-    try {
-      const stripeRes = await fetch('https://api.stripe.com/v1/checkout/sessions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: form.toString(),
-      });
-      const stripeJson = (await stripeRes.json()) as {
-        id?: string;
-        url?: string;
-        error?: { message?: string };
-      };
-      if (!stripeRes.ok || !stripeJson.url) {
-        await prisma.paymentTransaction.update({
-          where: { id: txRecord.id },
-          data: { status: 'FAILED' },
-        });
-        return res
-          .status(502)
-          .json({ error: stripeJson.error?.message || 'تعذّر إنشاء جلسة دفع Stripe' });
-      }
-
-      const updated = await prisma.paymentTransaction.update({
-        where: { id: txRecord.id },
-        data: {
-          externalId: stripeJson.id || null,
-          checkoutUrl: stripeJson.url,
-        },
-      });
-
-      return res.json({
-        mode: 'redirect',
-        checkoutUrl: stripeJson.url,
-        transaction: serializeTx(updated),
-      });
-    } catch (err) {
-      console.error('[Billing/Stripe] error:', err);
-      await prisma.paymentTransaction.update({
-        where: { id: txRecord.id },
-        data: { status: 'FAILED' },
-      });
-      return res.status(502).json({ error: 'تعذّر الاتصال ببوابة Stripe' });
-    }
-  }
-
-  // 3) Sandbox Instant Test Checkout (when live keys aren't set in dev/staging)
+  // 2) Sandbox Instant Test Checkout (when live Moyasar key isn't set in dev/staging)
   if (process.env.NODE_ENV === 'production' && !process.env.ALLOW_SANDBOX_BILLING) {
     return res.status(503).json({
-      error:
-        requestedGateway === 'MOYASAR'
-          ? 'مفاتيح بوابة مُيسّر غير مهيأة بعد على الخادم'
-          : 'مفاتيح بوابة Stripe غير مهيأة بعد على الخادم',
+      error: 'مفاتيح بوابة مُيسّر غير مهيأة بعد على الخادم',
     });
   }
 
@@ -380,7 +296,7 @@ billingRouter.post('/checkout', requireAuth, async (req, res) => {
   });
 });
 
-// Verify payment after redirect return from Moyasar or Stripe
+// Verify payment after redirect return from Moyasar
 billingRouter.post('/verify', requireAuth, async (req, res) => {
   const transactionId = typeof req.body?.transactionId === 'string' ? req.body.transactionId : '';
   if (!transactionId) return res.status(400).json({ error: 'Missing transactionId' });
@@ -417,24 +333,6 @@ billingRouter.post('/verify', requireAuth, async (req, res) => {
     }
   }
 
-  if (txRecord.gateway === 'STRIPE' && process.env.STRIPE_SECRET_KEY && txRecord.externalId) {
-    const r = await fetch(`https://api.stripe.com/v1/checkout/sessions/${txRecord.externalId}`, {
-      headers: { Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}` },
-    });
-    if (r.ok) {
-      const json = (await r.json()) as { payment_status?: string };
-      if (json.payment_status === 'paid') {
-        const settled = await settlePaidTransaction(txRecord.id);
-        if (settled) {
-          return res.json({
-            transaction: serializeTx(settled.transaction),
-            minuteBalance: settled.user.minuteBalance,
-          });
-        }
-      }
-    }
-  }
-
   return res.status(402).json({ error: 'لم يتم تأكيد الدفع بعد — حاول مرة أخرى بعد لحظات' });
 });
 
@@ -448,22 +346,6 @@ billingRouter.post('/moyasar/webhook', async (req, res) => {
   const status = req.body?.data?.status;
   if (txId && status === 'paid') {
     await settlePaidTransaction(String(txId));
-  }
-  return res.json({ received: true });
-});
-
-// Stripe Webhook (Production)
-billingRouter.post('/stripe/webhook', async (req, res) => {
-  const event = req.body as {
-    type?: string;
-    data?: { object?: { metadata?: { transactionId?: string }; payment_status?: string } };
-  };
-  if (
-    event?.type === 'checkout.session.completed' &&
-    event.data?.object?.payment_status === 'paid' &&
-    event.data?.object?.metadata?.transactionId
-  ) {
-    await settlePaidTransaction(event.data.object.metadata.transactionId);
   }
   return res.json({ received: true });
 });

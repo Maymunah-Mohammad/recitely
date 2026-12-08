@@ -4,16 +4,12 @@
 
 ---
 
-## 1) تفعيل بوابات الدفع (مُيسّر + Stripe)
-1. **مُيسّر (Moyasar — مدى • Apple Pay • STC Pay • Visa/MC)**:
-   - أنشئي حساب تاجر في [moyasar.com](https://moyasar.com) (بوثيقة عمل حر أو سجل تجاري).
-   - أضيفي متغيرات البيئة في Railway (`@recitly/api`):
-     - `MOYASAR_SECRET_KEY=sk_live_...`
-     - `MOYASAR_WEBHOOK_SECRET=...`
-   - أضيفي رابط الـ Webhook في لوحة مُيسّر: `https://<your-api-domain>/api/billing/moyasar/webhook`
-2. **Stripe (للمشتركين خارج الخليج)**:
-   - أضيفي `STRIPE_SECRET_KEY=sk_live_...`
-   - أضيفي رابط الـ Webhook في Stripe: `https://<your-api-domain>/api/billing/stripe/webhook` لحدث `checkout.session.completed`.
+## 1) تفعيل بوابة الدفع المعتمدة — مُيسّر (Moyasar) للسعودية والعالم
+- أنشئي حساب تاجر في [moyasar.com](https://moyasar.com) (بوثيقة عمل حر أو سجل تجاري) — تدعم **مدى (mada)** و**Apple Pay** و**STC Pay** وبطاقات **Visa / Mastercard** الدولية من جميع دول العالم مع تسوية مباشرة لحسابك البنكي السعودي بالريال السعودي.
+- أضيفي متغيرات البيئة في Railway (`@recitly/api`):
+  - `MOYASAR_SECRET_KEY=sk_live_...`
+  - `MOYASAR_WEBHOOK_SECRET=...`
+- أضيفي رابط الـ Webhook في لوحة مُيسّر: `https://<your-api-domain>/api/billing/moyasar/webhook`
 
 ---
 

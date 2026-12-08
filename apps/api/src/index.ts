@@ -34,7 +34,6 @@ app.get('/api/health', (_req, res) => {
     ),
     payments: {
       moyasar: Boolean(process.env.MOYASAR_SECRET_KEY),
-      stripe: Boolean(process.env.STRIPE_SECRET_KEY),
     },
   });
 });

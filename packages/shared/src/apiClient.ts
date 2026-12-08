@@ -113,7 +113,7 @@ export function createRecitlyClient(config: RecitlyClientConfig) {
       });
     },
 
-    // Billing & Wallet (Moyasar + Stripe + Teacher Earnings)
+    // Billing & Wallet (Moyasar + Teacher Earnings)
     getMyWallet() {
       return request<StudentWalletDTO>('/api/billing/wallet');
     },

@@ -215,7 +215,7 @@ export const resetPasswordSchema = z.object({
 
 export const createCheckoutSchema = z.object({
   planCode: z.string().min(1),
-  gateway: z.enum(['MOYASAR', 'STRIPE', 'SANDBOX']).default('MOYASAR'),
+  gateway: z.enum(['MOYASAR', 'SANDBOX']).default('MOYASAR'),
   currency: z.enum(['SAR', 'USD']).optional(),
   returnUrl: z.string().url().optional(),
 });

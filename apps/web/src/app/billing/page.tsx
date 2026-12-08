@@ -8,7 +8,6 @@ import {
   Clock,
   CreditCard,
   Gift,
-  Globe,
   Receipt,
   ShieldCheck,
   Sparkles,
@@ -19,7 +18,6 @@ import {
   BILLING_PLANS,
   formatMoney,
   type BillingPlanDTO,
-  type PaymentGateway,
   type StudentWalletDTO,
 } from '@recitly/shared';
 import { useApp } from '@/lib/context';
@@ -30,7 +28,6 @@ function BillingPageInner() {
 
   const [wallet, setWallet] = useState<StudentWalletDTO | null>(null);
   const [loading, setLoading] = useState(true);
-  const [gateway, setGateway] = useState<PaymentGateway>('MOYASAR');
   const [busyPlan, setBusyPlan] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,7 +52,7 @@ function BillingPageInner() {
     if (!loadingAuth) loadWallet();
   }, [loadingAuth, loadWallet]);
 
-  // Verify payment when returning from Moyasar or Stripe redirect
+  // Verify payment when returning from Moyasar redirect
   useEffect(() => {
     const verifyTx = params.get('verify_tx');
     const cancelled = params.get('cancelled');
@@ -91,12 +88,11 @@ function BillingPageInner() {
     setError(null);
     setNotice(null);
     try {
-      const currency = gateway === 'STRIPE' ? 'USD' : 'SAR';
       const returnUrl = `${window.location.origin}/billing`;
       const res = await api.createCheckout({
         planCode: plan.code,
-        gateway,
-        currency,
+        gateway: 'MOYASAR',
+        currency: 'SAR',
         returnUrl,
       });
 
@@ -123,7 +119,7 @@ function BillingPageInner() {
   const plans = wallet?.plans ?? BILLING_PLANS;
   const monthlyPlans = plans.filter((p) => p.type === 'SUBSCRIPTION');
   const topupPlans = plans.filter((p) => p.type === 'TOPUP');
-  const currency: 'SAR' | 'USD' = gateway === 'STRIPE' ? 'USD' : 'SAR';
+  const currency: 'SAR' = 'SAR';
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
@@ -203,63 +199,40 @@ function BillingPageInner() {
         </div>
       )}
 
-      {/* Payment Gateway Switcher (Moyasar GCC vs Stripe Global) */}
+      {/* Single Unified Payment Gateway Bar: Moyasar (Saudi Arabia & Worldwide) */}
       <section className="mt-6 rounded-2xl border border-parchment-300 bg-white p-4 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-extrabold text-emerald-950">
-              {locale === 'ar' ? 'اختر وسيلة / بوابة الدفع:' : 'Select Payment Gateway:'}
-            </p>
-            <p className="text-[11px] text-stone-600">
-              {locale === 'ar'
-                ? 'دفع مشفّر وآمن 100% — لا نحفظ بيانات بطاقتك على خوادمنا.'
-                : '100% encrypted checkout — card details are never stored on our servers.'}
-            </p>
+          <div className="flex items-start gap-2.5">
+            <CreditCard aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-emerald-800" />
+            <div>
+              <p className="text-xs font-extrabold text-emerald-950">
+                {locale === 'ar'
+                  ? 'الدفع الآمن عبر بوابة مُيسّر (Moyasar) — داخل السعودية وحول العالم'
+                  : 'Secure Checkout via Moyasar — Saudi Arabia & Worldwide'}
+              </p>
+              <p className="mt-0.5 text-[11px] text-stone-600">
+                {locale === 'ar'
+                  ? 'دفع مشفّر 100% بالريال السعودي — يُقبل الدفع بـ مدى، Apple Pay، STC Pay، وبطاقات Visa وMastercard الدولية من أي دولة في العالم.'
+                  : '100% encrypted checkout in SAR — accepts mada, Apple Pay, STC Pay, and international Visa & Mastercard worldwide.'}
+              </p>
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Payment Gateway">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={gateway === 'MOYASAR'}
-              onClick={() => setGateway('MOYASAR')}
-              className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition ${
-                gateway === 'MOYASAR'
-                  ? 'border-emerald-800 bg-emerald-800 text-white shadow-xs'
-                  : 'border-parchment-300 bg-parchment-50 text-emerald-950 hover:bg-emerald-50'
-              }`}
-            >
-              <CreditCard aria-hidden="true" className="h-4 w-4" />
-              <span>
-                {locale === 'ar'
-                  ? 'مُيسّر — مدى • Apple Pay • STC Pay (ر.س)'
-                  : 'Moyasar — mada • Apple Pay • STC Pay (SAR)'}
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-emerald-900">
+            {['مدى mada', 'Apple Pay', 'STC Pay', 'Visa', 'Mastercard'].map((method) => (
+              <span
+                key={method}
+                className="rounded-full border border-emerald-800/20 bg-emerald-50 px-2.5 py-1"
+              >
+                {method}
               </span>
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={gateway === 'STRIPE'}
-              onClick={() => setGateway('STRIPE')}
-              className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition ${
-                gateway === 'STRIPE'
-                  ? 'border-emerald-800 bg-emerald-800 text-white shadow-xs'
-                  : 'border-parchment-300 bg-parchment-50 text-emerald-950 hover:bg-emerald-50'
-              }`}
-            >
-              <Globe aria-hidden="true" className="h-4 w-4" />
-              <span>
-                {locale === 'ar'
-                  ? 'Stripe — البطاقات الدولية وApple Pay (USD)'
-                  : 'Stripe — Global Cards & Apple Pay (USD)'}
-              </span>
-            </button>
+            ))}
           </div>
         </div>
-        {wallet && !wallet.gateways.moyasar && !wallet.gateways.stripe && (
+        {wallet && !wallet.gateways.moyasar && (
           <p className="mt-2.5 rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-900">
             {locale === 'ar'
-              ? '⚡ وضع التجربة (Sandbox) مفعّل حالياً لاختبار الشحن الفوري بدون خصم حقيقي — وبمجرد إضافة مفاتيح MOYASAR_SECRET_KEY أو STRIPE_SECRET_KEY ينتقل الدفع تلقائياً إلى البوابة الحية.'
-              : '⚡ Sandbox test mode is active — adding MOYASAR_SECRET_KEY or STRIPE_SECRET_KEY automatically switches checkout to live hosted payments.'}
+              ? '⚡ وضع التجربة (Sandbox) مفعّل حالياً لاختبار الشحن الفوري بدون خصم حقيقي — وبمجرد إضافة مفتاح MOYASAR_SECRET_KEY ينتقل الدفع تلقائياً إلى بوابة مُيسّر الحية.'
+              : '⚡ Sandbox test mode is active — adding MOYASAR_SECRET_KEY automatically switches checkout to live Moyasar hosted payments.'}
           </p>
         )}
       </section>
