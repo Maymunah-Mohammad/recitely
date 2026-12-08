@@ -8,6 +8,7 @@ import {
   Calendar,
   CalendarDays,
   Globe,
+  Home,
   LogOut,
   Menu,
   PhoneOff,
@@ -147,6 +148,14 @@ export function Navbar() {
             aria-label={locale === 'ar' ? 'التنقل الرئيسي' : 'Primary Navigation'}
             className="hidden items-center gap-1 lg:flex"
           >
+            <Link
+              href="/"
+              aria-current={isActive('/') ? 'page' : undefined}
+              className={navLinkClass('/')}
+            >
+              <Home aria-hidden="true" className="h-4 w-4" />
+              {locale === 'ar' ? 'الرئيسية' : 'Home'}
+            </Link>
             <Link
               href="/teachers"
               aria-current={isActive('/teachers') ? 'page' : undefined}
@@ -406,6 +415,18 @@ export function Navbar() {
                 className="mt-4 space-y-1.5"
               >
                 <Link
+                  href="/"
+                  aria-current={isActive('/') ? 'page' : undefined}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={drawerLinkClass('/')}
+                >
+                  <span className="flex items-center gap-3">
+                    <Home aria-hidden="true" className="h-4 w-4" />
+                    {locale === 'ar' ? 'الرئيسية' : 'Home'}
+                  </span>
+                </Link>
+
+                <Link
                   href="/teachers"
                   aria-current={isActive('/teachers') ? 'page' : undefined}
                   onClick={() => setMobileMenuOpen(false)}
@@ -444,6 +465,24 @@ export function Navbar() {
                     </span>
                   </Link>
                 )}
+
+                <Link
+                  href="/billing"
+                  aria-current={isActive('/billing') ? 'page' : undefined}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={drawerLinkClass('/billing')}
+                >
+                  <span className="flex items-center gap-3">
+                    <Wallet aria-hidden="true" className="h-4 w-4" />
+                    {user && user.role === 'STUDENT'
+                      ? locale === 'ar'
+                        ? `الباقات (${user.minuteBalance ?? 0} د)`
+                        : `Plans (${user.minuteBalance ?? 0}m)`
+                      : locale === 'ar'
+                        ? 'الباقات'
+                        : 'Plans'}
+                  </span>
+                </Link>
 
                 {user?.role === 'TEACHER' && (
                   <Link
