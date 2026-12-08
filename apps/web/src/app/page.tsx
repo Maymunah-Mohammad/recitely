@@ -226,7 +226,10 @@ export default function HomePage() {
             {[
               {
                 icon: Users,
-                title: locale === 'ar' ? '١. اختر معلمك' : '1. Pick Your Teacher',
+                title:
+                  locale === 'ar'
+                    ? '١. اختر معلمك (نساء / رجال)'
+                    : '1. Pick Your Teacher (Women / Men)',
                 desc:
                   locale === 'ar'
                     ? 'اختر معلماً أو معلمة حسب اللغة ونوع الدرس والرواية التي تقرأ بها.'
