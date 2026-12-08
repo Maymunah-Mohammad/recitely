@@ -16,8 +16,8 @@ const PAYMENT_LOGOS = [
     regularClass: 'h-[21px] w-auto',
   },
   {
-    src: '/payments/stc-pay.svg',
-    alt: 'stc pay',
+    src: '/payments/stc-bank.svg',
+    alt: 'STC Bank',
     compactClass: 'h-[15px] w-auto',
     regularClass: 'h-[18px] w-auto',
   },
@@ -43,7 +43,7 @@ export function PaymentLogos({ compact = false }: { compact?: boolean }) {
   return (
     <div
       role="list"
-      aria-label="طرق الدفع المعتمدة: مدى، Apple Pay، STC Pay، Visa، Mastercard"
+      aria-label="طرق الدفع المعتمدة: مدى، Apple Pay، STC Bank، Visa، Mastercard"
       className="flex flex-wrap items-center gap-2"
     >
       {PAYMENT_LOGOS.map((logo) => (

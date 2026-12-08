@@ -187,7 +187,7 @@ billingRouter.post('/checkout', requireAuth, async (req, res) => {
   const webBase = (process.env.WEB_URL || 'http://localhost:3001').replace(/\/+$/, '');
   const returnBase = parsed.data.returnUrl || `${webBase}/billing`;
 
-  // 1) Live Moyasar Hosted Invoice (mada, Apple Pay, STC Pay, Visa/MC)
+  // 1) Live Moyasar Hosted Invoice (mada, Apple Pay, STC Bank, Visa/MC)
   if (requestedGateway === 'MOYASAR' && process.env.MOYASAR_SECRET_KEY) {
     const txRecord = await prisma.paymentTransaction.create({
       data: {

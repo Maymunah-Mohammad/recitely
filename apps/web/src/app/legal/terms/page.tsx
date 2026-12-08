@@ -73,8 +73,8 @@ export default function TermsPage() {
             </h2>
             <p className="mt-1">
               {isAr
-                ? 'تُعالج جميع المدفوعات عبر بوابة الدفع المرخّصة مُيسّر (Moyasar) في المملكة العربية السعودية (مدى، Apple Pay، STC Pay، وبطاقات Visa وMastercard الدولية). يُخصم رصيد الدقائق فقط عند إتمام الجلسات المدفوعة، بينما تبقى الجلسات التجريبية (10 دقائق) مجانية بالكامل.'
-                : 'All payments are processed securely via Moyasar, a licensed payment gateway in Saudi Arabia (mada, Apple Pay, STC Pay, and international Visa/Mastercard). Minutes are deducted only upon completed paid sessions; 10-minute trial lessons remain completely free.'}
+                ? 'تُعالج جميع المدفوعات عبر بوابة الدفع المرخّصة مُيسّر (Moyasar) في المملكة العربية السعودية (مدى، Apple Pay، STC Bank، وبطاقات Visa وMastercard الدولية). يُخصم رصيد الدقائق فقط عند إتمام الجلسات المدفوعة، بينما تبقى الجلسات التجريبية (10 دقائق) مجانية بالكامل.'
+                : 'All payments are processed securely via Moyasar, a licensed payment gateway in Saudi Arabia (mada, Apple Pay, STC Bank, and international Visa/Mastercard). Minutes are deducted only upon completed paid sessions; 10-minute trial lessons remain completely free.'}
             </p>
           </section>
         </div>

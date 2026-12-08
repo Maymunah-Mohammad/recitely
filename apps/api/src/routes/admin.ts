@@ -866,7 +866,7 @@ adminRouter.delete('/users/:id', async (req, res) => {
   return res.json({ deleted: true });
 });
 
-// Admin: Mark a teacher earning entry as PAID (Bank Transfer / STC Pay payout settled)
+// Admin: Mark a teacher earning entry as PAID (Bank Transfer / STC Bank payout settled)
 adminRouter.patch('/earnings/:earningId/mark-paid', async (req, res) => {
   const existing = await prisma.teacherEarning.findUnique({
     where: { id: req.params.earningId },

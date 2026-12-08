@@ -227,8 +227,8 @@ export function StudentBillingPanel({
               </p>
               <p className="mt-0.5 text-[11px] text-stone-600">
                 {locale === 'ar'
-                  ? 'يُقبل الدفع بـ مدى، Apple Pay، STC Pay، وبطاقات Visa وMastercard الدولية من أي دولة في العالم.'
-                  : 'Accepts mada, Apple Pay, STC Pay, and international Visa & Mastercard from any country worldwide.'}
+                  ? 'يُقبل الدفع بـ مدى، Apple Pay، STC Bank، وبطاقات Visa وMastercard الدولية من أي دولة في العالم.'
+                  : 'Accepts mada, Apple Pay, STC Bank, and international Visa & Mastercard from any country worldwide.'}
               </p>
             </div>
           </div>
