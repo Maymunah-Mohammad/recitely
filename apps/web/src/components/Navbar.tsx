@@ -15,6 +15,7 @@ import {
   Menu,
   PhoneOff,
   Radio,
+  Settings,
   ShieldCheck,
   Users,
   Wallet,
@@ -296,51 +297,55 @@ export function Navbar() {
                     </div>
 
                     <div className="py-1">
-                      {user.role === 'TEACHER' && (
-                        <>
+                      {user.role === 'TEACHER' &&
+                        (isActive('/student') ? (
                           <Link
                             role="menuitem"
                             href="/teacher"
                             onClick={() => setUserMenuOpen(false)}
-                            className={`flex min-h-[42px] items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                              isActive('/teacher')
-                                ? 'bg-emerald-800 text-white'
-                                : 'text-emerald-950 hover:bg-emerald-50'
-                            }`}
+                            className="flex min-h-[42px] items-center justify-between gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-950 transition hover:bg-emerald-800 hover:text-white"
                           >
                             <span className="inline-flex items-center gap-2">
                               <Radio aria-hidden="true" className="h-4 w-4" />
-                              {t(locale, 'teacherHub')}
+                              {locale === 'ar' ? 'صفحة المعلم' : 'Teacher Page'}
                             </span>
-                            {renderTeacherStatusIndicator(isActive('/teacher'))}
+                            {renderTeacherStatusIndicator(false)}
                           </Link>
-
-                          <Link
-                            role="menuitem"
-                            href="/student"
-                            onClick={() => setUserMenuOpen(false)}
-                            className={`flex min-h-[42px] items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                              isActive('/student')
-                                ? 'bg-emerald-800 text-white'
-                                : 'text-emerald-950 hover:bg-emerald-50'
-                            }`}
-                          >
-                            <span className="inline-flex items-center gap-2">
-                              <GraduationCap aria-hidden="true" className="h-4 w-4" />
-                              {locale === 'ar' ? 'صفحتي كطالب' : 'My Student Page'}
-                            </span>
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
-                                isActive('/student')
-                                  ? 'bg-gold-400 text-emerald-950'
-                                  : 'bg-gold-50 text-gold-600'
+                        ) : (
+                          <>
+                            <Link
+                              role="menuitem"
+                              href="/teacher"
+                              onClick={() => setUserMenuOpen(false)}
+                              className={`flex min-h-[42px] items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                                isActive('/teacher')
+                                  ? 'bg-emerald-800 text-white'
+                                  : 'text-emerald-950 hover:bg-emerald-50'
                               }`}
                             >
-                              {user.minuteBalance ?? 0} {locale === 'ar' ? 'د' : 'm'}
-                            </span>
-                          </Link>
-                        </>
-                      )}
+                              <span className="inline-flex items-center gap-2">
+                                <Settings aria-hidden="true" className="h-4 w-4" />
+                                {t(locale, 'teacherHub')}
+                              </span>
+                              {renderTeacherStatusIndicator(isActive('/teacher'))}
+                            </Link>
+
+                            <Link
+                              role="menuitem"
+                              href="/student"
+                              onClick={() => setUserMenuOpen(false)}
+                              className="flex min-h-[42px] items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold text-emerald-950 transition hover:bg-emerald-50"
+                            >
+                              <span className="inline-flex items-center gap-2">
+                                <GraduationCap aria-hidden="true" className="h-4 w-4" />
+                                {locale === 'ar' ? 'صفحتي كطالب' : 'My Student Page'}
+                              </span>
+                              <span className="rounded-full bg-gold-50 px-2 py-0.5 text-[10px] font-extrabold text-gold-600">
+                                {user.minuteBalance ?? 0} {locale === 'ar' ? 'د' : 'm'}
+                              </span>
+                            </Link>
+                          </>
+                        ))}
 
                       <Link
                         role="menuitem"
@@ -609,43 +614,49 @@ export function Navbar() {
                   </Link>
                 )}
 
-                {user?.role === 'TEACHER' && (
-                  <>
+                {user?.role === 'TEACHER' &&
+                  (isActive('/student') ? (
                     <Link
                       href="/teacher"
-                      aria-current={isActive('/teacher') ? 'page' : undefined}
                       onClick={() => setMobileMenuOpen(false)}
                       className={drawerLinkClass('/teacher')}
                     >
                       <span className="flex items-center gap-3">
                         <Radio aria-hidden="true" className="h-4 w-4" />
-                        {t(locale, 'teacherHub')}
+                        {locale === 'ar' ? 'صفحة المعلم' : 'Teacher Page'}
                       </span>
-                      {renderTeacherStatusIndicator(isActive('/teacher'))}
+                      {renderTeacherStatusIndicator(false)}
                     </Link>
-
-                    <Link
-                      href="/student"
-                      aria-current={isActive('/student') ? 'page' : undefined}
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={drawerLinkClass('/student')}
-                    >
-                      <span className="flex items-center gap-3">
-                        <GraduationCap aria-hidden="true" className="h-4 w-4" />
-                        {locale === 'ar' ? 'صفحتي كطالب' : 'My Student Page'}
-                      </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
-                          isActive('/student')
-                            ? 'bg-gold-400 text-emerald-950'
-                            : 'bg-gold-50 text-gold-600'
-                        }`}
+                  ) : (
+                    <>
+                      <Link
+                        href="/teacher"
+                        aria-current={isActive('/teacher') ? 'page' : undefined}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={drawerLinkClass('/teacher')}
                       >
-                        {user.minuteBalance ?? 0} {locale === 'ar' ? 'د' : 'm'}
-                      </span>
-                    </Link>
-                  </>
-                )}
+                        <span className="flex items-center gap-3">
+                          <Settings aria-hidden="true" className="h-4 w-4" />
+                          {t(locale, 'teacherHub')}
+                        </span>
+                        {renderTeacherStatusIndicator(isActive('/teacher'))}
+                      </Link>
+
+                      <Link
+                        href="/student"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={drawerLinkClass('/student')}
+                      >
+                        <span className="flex items-center gap-3">
+                          <GraduationCap aria-hidden="true" className="h-4 w-4" />
+                          {locale === 'ar' ? 'صفحتي كطالب' : 'My Student Page'}
+                        </span>
+                        <span className="rounded-full bg-gold-50 px-2 py-0.5 text-[10px] font-extrabold text-gold-600">
+                          {user.minuteBalance ?? 0} {locale === 'ar' ? 'د' : 'm'}
+                        </span>
+                      </Link>
+                    </>
+                  ))}
 
                 {user?.role === 'ADMIN' && (
                   <Link

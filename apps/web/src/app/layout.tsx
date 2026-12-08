@@ -4,6 +4,7 @@ import './globals.css';
 import { AppProvider } from '@/lib/context';
 import { Navbar } from '@/components/Navbar';
 import { IncomingCallBanner } from '@/components/IncomingCallBanner';
+import { TeacherAlertsBanner } from '@/components/TeacherAlertsBanner';
 import { PaymentLogos } from '@/components/PaymentLogos';
 import { BrandName } from '@/components/BrandName';
 
@@ -44,6 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             تخطي إلى المحتوى الرئيسي / Skip to main content
           </a>
           <Navbar />
+          <TeacherAlertsBanner />
           <main id="main-content" tabIndex={-1} className="focus:outline-none">
             {children}
           </main>

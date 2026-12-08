@@ -304,14 +304,14 @@ export default function TeacherProfilePage() {
               <div className="space-y-3">
                 <p className="rounded-2xl border border-emerald-800/20 bg-emerald-50/70 p-3 text-xs leading-relaxed text-emerald-950">
                   {locale === 'ar'
-                    ? 'هذه الصفحة توضح كيف يرى الطلاب ملفك الشخصي. لإدارة أوقاتك وتوفر المكالمات انتقل إلى صفحة المعلم.'
-                    : 'This is how students see your profile. Go to Teacher Hub to manage your schedule and availability.'}
+                    ? 'هذه الصفحة توضح كيف يرى الطلاب ملفك الشخصي. لإدارة أوقاتك وتوفر المكالمات انتقل إلى إعدادات المعلم.'
+                    : 'This is how students see your profile. Go to Teacher Settings to manage your schedule and availability.'}
                 </p>
                 <Link
                   href="/teacher"
                   className="flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-emerald-800 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-900"
                 >
-                  {locale === 'ar' ? 'الانتقال إلى صفحة المعلم' : 'Go to Teacher Hub'}
+                  {locale === 'ar' ? 'الانتقال إلى إعدادات المعلم' : 'Go to Teacher Settings'}
                 </Link>
               </div>
             ) : isLanguageMismatch ? (

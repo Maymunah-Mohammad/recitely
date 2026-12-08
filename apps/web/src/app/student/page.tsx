@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { t, type SessionDTO } from '@recitly/shared';
 import { useApp } from '@/lib/context';
-import { TeacherAlertsBanner } from '@/components/TeacherAlertsBanner';
 import { StudentSessionsView } from '@/components/StudentSessionsView';
 import { TeachersBrowser } from '@/components/TeachersBrowser';
 import { StudentBillingPanel } from '@/components/StudentBillingPanel';
@@ -107,9 +106,6 @@ function StudentPortalInner() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      {/* Live Teacher Account Alerts Banner (only visible for Teachers) */}
-      <TeacherAlertsBanner />
-
       {/* Student Portal Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-parchment-300 bg-white p-6 shadow-sm">
         <div>

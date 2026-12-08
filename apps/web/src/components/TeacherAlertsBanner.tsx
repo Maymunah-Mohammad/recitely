@@ -2,14 +2,16 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   AlertTriangle,
   BellRing,
+  CalendarDays,
   Clock,
   PhoneIncoming,
   Play,
-  Radio,
+  Settings,
+  X,
 } from 'lucide-react';
 import {
   formatMinutesRemaining,
@@ -20,13 +22,50 @@ import {
 } from '@recitly/shared';
 import { useApp } from '@/lib/context';
 
+const DISMISSED_STORAGE_KEY = 'recitely_dismissed_teacher_alerts_v1';
+
+function readDismissedIds(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.sessionStorage.getItem(DISMISSED_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 export function TeacherAlertsBanner() {
-  const { locale, user, api, socket, incomingCall, clearIncomingCall, onlineOverrides, announce } =
-    useApp();
+  const { locale, user, api, socket, incomingCall, clearIncomingCall, announce } = useApp();
+  const pathname = usePathname();
   const router = useRouter();
+
   const [teachingSessions, setTeachingSessions] = useState<SessionDTO[]>([]);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
+  const [dismissedIds, setDismissedIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    setDismissedIds(readDismissedIds());
+  }, []);
+
+  const dismissAlert = useCallback(
+    (alertId: string) => {
+      setDismissedIds((prev) => {
+        if (prev.includes(alertId)) return prev;
+        const next = [...prev, alertId];
+        try {
+          window.sessionStorage.setItem(DISMISSED_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore storage quota errors
+        }
+        return next;
+      });
+      announce(locale === 'ar' ? 'تم إخفاء التنبيه' : 'Alert dismissed', 'polite');
+    },
+    [announce, locale],
+  );
 
   const loadTeachingSessions = useCallback(async () => {
     if (!user || user.role !== 'TEACHER') return;
@@ -34,13 +73,13 @@ export function TeacherAlertsBanner() {
       const res = await api.listMySessions();
       setTeachingSessions(res.sessions.filter((s) => s.teacherId === user.id));
     } catch {
-      // ignore transient errors
+      // ignore transient network errors
     }
   }, [api, user]);
 
   useEffect(() => {
     loadTeachingSessions();
-  }, [loadTeachingSessions]);
+  }, [loadTeachingSessions, pathname]);
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 30_000);
@@ -58,12 +97,10 @@ export function TeacherAlertsBanner() {
     };
   }, [socket, user?.role, loadTeachingSessions]);
 
+  // Only show for Teachers, and avoid overlaying the active live recitation room
   if (!user || user.role !== 'TEACHER') return null;
+  if (pathname?.startsWith('/session/')) return null;
 
-  const isTeacherOnline =
-    onlineOverrides[user.id] !== undefined
-      ? onlineOverrides[user.id]
-      : Boolean(user.teacherProfile?.isOnline);
   const isTeacherActivated = Boolean(user.teacherProfile?.spokenLanguages?.length);
 
   const ringingCalls = teachingSessions.filter((s) => s.status === 'RINGING');
@@ -84,6 +121,36 @@ export function TeacherAlertsBanner() {
     const access = getSessionAccessState(s, nowMs);
     return access.canJoin || (access.reason === 'TOO_EARLY' && access.minutesUntilOpen <= 60);
   });
+  const imminentIds = new Set(imminentTeaching.map((s) => s.id));
+  const laterScheduled = scheduledTeaching.filter((s) => !imminentIds.has(s.id));
+
+  const visibleRinging = ringingCalls.filter((c) => !dismissedIds.includes(`ringing:${c.id}`));
+  const visibleActive = activeTeaching.filter((s) => !dismissedIds.includes(`active:${s.id}`));
+  const visibleImminent = imminentTeaching.filter((s) => {
+    const access = getSessionAccessState(s, nowMs);
+    const id = `imminent:${s.id}:${access.canJoin ? 'open' : 'soon'}`;
+    return !dismissedIds.includes(id);
+  });
+
+  const upcomingSummaryId =
+    laterScheduled.length > 0
+      ? `upcoming:${laterScheduled.map((s) => s.id).join(',')}`
+      : null;
+  const showUpcomingSummary = Boolean(
+    upcomingSummaryId && !dismissedIds.includes(upcomingSummaryId),
+  );
+
+  const unactivatedId = `unactivated:${user.id}`;
+  const showUnactivated = !isTeacherActivated && !dismissedIds.includes(unactivatedId);
+
+  const hasAnyVisibleAlert =
+    visibleRinging.length > 0 ||
+    visibleActive.length > 0 ||
+    visibleImminent.length > 0 ||
+    showUpcomingSummary ||
+    showUnactivated;
+
+  if (!hasAnyVisibleAlert) return null;
 
   const handleAcceptCall = async (sessionId: string) => {
     setAcceptingId(sessionId);
@@ -102,212 +169,273 @@ export function TeacherAlertsBanner() {
     }
   };
 
-  const hasUrgentAlert =
-    ringingCalls.length > 0 || activeTeaching.length > 0 || imminentTeaching.length > 0;
+  const dismissLabel = locale === 'ar' ? 'إخفاء' : 'Dismiss';
 
   return (
     <section
       aria-label={locale === 'ar' ? 'تنبيهات حساب المعلم' : 'Teacher Account Alerts'}
-      className="mb-6 space-y-3"
+      className="mx-auto max-w-7xl px-4 pt-4 sm:px-6"
     >
-      {/* 1) Urgent Ringing Calls from Students */}
-      {ringingCalls.map((call) => {
-        const surah = getSurahMeta(call.surahNumber);
-        return (
-          <div
-            key={call.id}
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-gold-400 bg-emerald-950 px-5 py-4 text-white shadow-lg"
-          >
-            <div className="flex items-center gap-3">
-              <span
-                aria-hidden="true"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-700/60 text-gold-400 animate-pulse"
-              >
-                <PhoneIncoming className="h-5 w-5" />
-              </span>
-              <div>
-                <p className="text-[11px] font-extrabold text-gold-400">
-                  {locale === 'ar'
-                    ? 'تنبيه عاجل من حساب المعلم — مكالمة واردة الآن'
-                    : 'Urgent Teacher Alert — Incoming Call Now'}
-                </p>
-                <p className="text-sm font-bold">
-                  {call.student?.name} •{' '}
-                  {locale === 'ar' ? `سورة ${surah.nameAr}` : `Surah ${surah.nameEn}`}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={acceptingId === call.id}
-                onClick={() => handleAcceptCall(call.id)}
-                className="min-h-[42px] rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white transition hover:bg-emerald-500 disabled:opacity-50"
-              >
-                {t(locale, 'acceptCall')}
-              </button>
-              <Link
-                href="/teacher"
-                className="inline-flex min-h-[42px] items-center rounded-xl border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/20"
-              >
-                {t(locale, 'teacherHub')}
-              </Link>
-            </div>
-          </div>
-        );
-      })}
-
-      {/* 2) Active Teaching Sessions */}
-      {activeTeaching.map((s) => {
-        const surah = getSurahMeta(s.surahNumber);
-        return (
-          <div
-            key={s.id}
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-emerald-700 bg-emerald-50 px-5 py-3.5 shadow-sm"
-          >
-            <div className="flex items-center gap-3">
-              <span
-                aria-hidden="true"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-gold-400"
-              >
-                <BellRing className="h-4 w-4 animate-bounce" />
-              </span>
-              <div>
-                <p className="text-[11px] font-extrabold text-emerald-800">
-                  {locale === 'ar'
-                    ? 'تنبيه من حساب المعلم — لديك جلسة تدريس جارية الآن'
-                    : 'Teacher Alert — Active Teaching Session'}
-                </p>
-                <p className="text-sm font-bold text-emerald-950">
-                  {s.student?.name} •{' '}
-                  {locale === 'ar' ? `سورة ${surah.nameAr}` : `Surah ${surah.nameEn}`}
-                </p>
-              </div>
-            </div>
-            <Link
-              href={`/session/${s.id}`}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-900"
+      <div className="space-y-2.5">
+        {/* 1) Urgent Ringing Calls — Distinct Vivid Crimson-Rose Palette */}
+        {visibleRinging.map((call) => {
+          const surah = getSurahMeta(call.surahNumber);
+          const alertId = `ringing:${call.id}`;
+          return (
+            <div
+              key={alertId}
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-rose-300 bg-gradient-to-l from-rose-700 via-red-600 to-rose-700 px-5 py-3.5 text-white shadow-lg"
             >
-              <Play aria-hidden="true" className="h-3.5 w-3.5" />
-              {locale === 'ar' ? 'دخول غرفة التدريس' : 'Join Teaching Room'}
-            </Link>
-          </div>
-        );
-      })}
-
-      {/* 3) Imminent Scheduled Teaching Sessions (open now or within 60 min) */}
-      {imminentTeaching.map((s) => {
-        const surah = getSurahMeta(s.surahNumber);
-        const access = getSessionAccessState(s, nowMs);
-        return (
-          <div
-            key={s.id}
-            role="status"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400 bg-amber-50 px-5 py-3.5 shadow-sm"
-          >
-            <div className="flex items-center gap-3">
-              <span
-                aria-hidden="true"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-900"
-              >
-                <Clock className="h-4 w-4" />
-              </span>
-              <div>
-                <p className="text-[11px] font-extrabold text-amber-900">
-                  {access.canJoin
-                    ? locale === 'ar'
-                      ? 'تنبيه من حساب المعلم — غرفة التدريس مفتوحة الآن!'
-                      : 'Teacher Alert — Your Teaching Room is Open Now!'
-                    : locale === 'ar'
-                      ? `تنبيه من حساب المعلم — جلسة تدريس تبدأ خلال ${formatMinutesRemaining(access.minutesUntilOpen, 'ar')}`
-                      : `Teacher Alert — Teaching session starts in ${formatMinutesRemaining(access.minutesUntilOpen, 'en')}`}
-                </p>
-                <p className="text-sm font-bold text-emerald-950">
-                  {s.student?.name} •{' '}
-                  {locale === 'ar' ? `سورة ${surah.nameAr}` : `Surah ${surah.nameEn}`}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              {access.canJoin ? (
-                <Link
-                  href={`/session/${s.id}`}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-900"
+              <div className="flex items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/20 text-white animate-pulse"
                 >
-                  <Play aria-hidden="true" className="h-3.5 w-3.5" />
-                  {t(locale, 'joinRoom')}
-                </Link>
-              ) : (
+                  <PhoneIncoming className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-[11px] font-extrabold tracking-wide text-rose-100">
+                    {locale === 'ar'
+                      ? 'تنبيه عاجل من حساب المعلم — مكالمة تسميع واردة الآن'
+                      : 'Urgent Teacher Alert — Incoming Live Call'}
+                  </p>
+                  <p className="text-sm font-extrabold text-white">
+                    {call.student?.name} •{' '}
+                    {locale === 'ar' ? `سورة ${surah.nameAr}` : `Surah ${surah.nameEn}`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={acceptingId === call.id}
+                  onClick={() => handleAcceptCall(call.id)}
+                  className="min-h-[40px] rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-rose-700 shadow-sm transition hover:bg-rose-50 disabled:opacity-50"
+                >
+                  {t(locale, 'acceptCall')}
+                </button>
                 <Link
                   href="/teacher"
-                  className="inline-flex min-h-[40px] items-center rounded-xl border border-amber-500 bg-white px-3.5 py-2 text-xs font-bold text-amber-950 hover:bg-amber-100"
+                  className="inline-flex min-h-[40px] items-center rounded-xl border border-white/35 bg-white/15 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/25"
                 >
                   {t(locale, 'teacherHub')}
                 </Link>
-              )}
+                <button
+                  type="button"
+                  onClick={() => dismissAlert(alertId)}
+                  aria-label={locale === 'ar' ? 'إخفاء هذا التنبيه' : 'Dismiss this alert'}
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-white/35 bg-black/15 px-3 py-2 text-xs font-bold text-white transition hover:bg-black/30"
+                >
+                  <X aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span>{dismissLabel}</span>
+                </button>
+              </div>
+            </div>
+          );
+        })}
+
+        {/* 2) Active Teaching Sessions — Distinct Royal Indigo-Blue Palette */}
+        {visibleActive.map((s) => {
+          const surah = getSurahMeta(s.surahNumber);
+          const alertId = `active:${s.id}`;
+          return (
+            <div
+              key={alertId}
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-sky-300 bg-gradient-to-l from-indigo-700 via-blue-700 to-indigo-800 px-5 py-3.5 text-white shadow-lg"
+            >
+              <div className="flex items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/20 text-sky-200"
+                >
+                  <BellRing className="h-5 w-5 animate-bounce" />
+                </span>
+                <div>
+                  <p className="text-[11px] font-extrabold text-sky-200">
+                    {locale === 'ar'
+                      ? 'تنبيه من حساب المعلم — لديك جلسة تدريس جارية الآن'
+                      : 'Teacher Alert — Active Teaching Session Now'}
+                  </p>
+                  <p className="text-sm font-extrabold text-white">
+                    {s.student?.name} •{' '}
+                    {locale === 'ar' ? `سورة ${surah.nameAr}` : `Surah ${surah.nameEn}`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href={`/session/${s.id}`}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-indigo-800 shadow-sm transition hover:bg-sky-50"
+                >
+                  <Play aria-hidden="true" className="h-3.5 w-3.5" />
+                  {locale === 'ar' ? 'دخول غرفة التدريس' : 'Join Teaching Room'}
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => dismissAlert(alertId)}
+                  aria-label={locale === 'ar' ? 'إخفاء هذا التنبيه' : 'Dismiss this alert'}
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-white/35 bg-black/15 px-3 py-2 text-xs font-bold text-white transition hover:bg-black/30"
+                >
+                  <X aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span>{dismissLabel}</span>
+                </button>
+              </div>
+            </div>
+          );
+        })}
+
+        {/* 3) Imminent Scheduled Teaching Sessions — Distinct Electric Violet-Blue Palette */}
+        {visibleImminent.map((s) => {
+          const surah = getSurahMeta(s.surahNumber);
+          const access = getSessionAccessState(s, nowMs);
+          const alertId = `imminent:${s.id}:${access.canJoin ? 'open' : 'soon'}`;
+          return (
+            <div
+              key={alertId}
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-violet-300 bg-gradient-to-l from-violet-700 via-indigo-700 to-blue-700 px-5 py-3.5 text-white shadow-lg"
+            >
+              <div className="flex items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/20 text-violet-100"
+                >
+                  <Clock className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-[11px] font-extrabold text-violet-200">
+                    {access.canJoin
+                      ? locale === 'ar'
+                        ? 'تنبيه من حساب المعلم — غرفة التدريس مفتوحة الآن!'
+                        : 'Teacher Alert — Your Teaching Room is Open Now!'
+                      : locale === 'ar'
+                        ? `تنبيه من حساب المعلم — جلسة تدريس تبدأ خلال ${formatMinutesRemaining(access.minutesUntilOpen, 'ar')}`
+                        : `Teacher Alert — Teaching session starts in ${formatMinutesRemaining(access.minutesUntilOpen, 'en')}`}
+                  </p>
+                  <p className="text-sm font-extrabold text-white">
+                    {s.student?.name} •{' '}
+                    {locale === 'ar' ? `سورة ${surah.nameAr}` : `Surah ${surah.nameEn}`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {access.canJoin ? (
+                  <Link
+                    href={`/session/${s.id}`}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-indigo-800 shadow-sm transition hover:bg-violet-50"
+                  >
+                    <Play aria-hidden="true" className="h-3.5 w-3.5" />
+                    {t(locale, 'joinRoom')}
+                  </Link>
+                ) : (
+                  <Link
+                    href="/schedule"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-extrabold text-indigo-800 shadow-sm hover:bg-violet-50"
+                  >
+                    <CalendarDays aria-hidden="true" className="h-3.5 w-3.5" />
+                    {t(locale, 'schedule')}
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={() => dismissAlert(alertId)}
+                  aria-label={locale === 'ar' ? 'إخفاء هذا التنبيه' : 'Dismiss this alert'}
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-white/35 bg-black/15 px-3 py-2 text-xs font-bold text-white transition hover:bg-black/30"
+                >
+                  <X aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span>{dismissLabel}</span>
+                </button>
+              </div>
+            </div>
+          );
+        })}
+
+        {/* 4) Teacher Profile Not Activated Yet — Distinct Fuchsia-Purple Palette */}
+        {showUnactivated && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-fuchsia-300 bg-gradient-to-l from-fuchsia-700 via-purple-700 to-fuchsia-800 px-5 py-3 text-white shadow-md"
+          >
+            <div className="flex items-center gap-2.5 text-xs font-bold">
+              <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0 text-fuchsia-200" />
+              <span>
+                {locale === 'ar'
+                  ? 'تنبيه من حساب المعلم: صفحتك كمعلم غير مفعّلة بعد — حدّد لغات الطلاب في إعدادات المعلم لاستقبال الحجوزات.'
+                  : 'Teacher Alert: Your teacher profile is not activated yet — pick student languages in Teacher Settings.'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/teacher"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-xs font-extrabold text-purple-800 shadow-sm hover:bg-fuchsia-50"
+              >
+                <Settings aria-hidden="true" className="h-3.5 w-3.5" />
+                {t(locale, 'teacherHub')}
+              </Link>
+              <button
+                type="button"
+                onClick={() => dismissAlert(unactivatedId)}
+                aria-label={locale === 'ar' ? 'إخفاء هذا التنبيه' : 'Dismiss this alert'}
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-white/35 bg-black/15 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-black/30"
+              >
+                <X aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>{dismissLabel}</span>
+              </button>
             </div>
           </div>
-        );
-      })}
+        )}
 
-      {/* 4) Teacher Account Unactivated Warning */}
-      {!isTeacherActivated && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50/80 px-4 py-3 text-xs font-bold text-amber-950"
-        >
-          <span className="inline-flex items-center gap-2">
-            <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0 text-amber-700" />
-            {locale === 'ar'
-              ? 'تنبيه من حساب المعلم: صفحتك كمعلم غير مفعّلة بعد (حدّد لغات الطلاب في صفحة المعلم).'
-              : 'Teacher Account Notice: Your teacher profile is not activated yet (select student languages).'}
-          </span>
-          <Link href="/teacher" className="text-emerald-900 underline">
-            {t(locale, 'teacherHub')}
-          </Link>
-        </div>
-      )}
-
-      {/* 5) Compact Live Teacher Account Status Bar (when online or has scheduled teaching sessions) */}
-      {!hasUrgentAlert && (isTeacherOnline || scheduledTeaching.length > 0) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-800/20 bg-emerald-50/75 px-4 py-3 text-xs">
-          <div className="flex flex-wrap items-center gap-2.5 font-bold text-emerald-950">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] shadow-sm">
-              <span
-                aria-hidden="true"
-                className={`h-2 w-2 rounded-full ${
-                  isTeacherOnline ? 'bg-green-500 animate-pulse' : 'bg-stone-400'
-                }`}
-              />
-              {isTeacherOnline
-                ? locale === 'ar'
-                  ? 'حساب المعلم: متصل لاستقبال الطلاب'
-                  : 'Teacher Account: Online for students'
-                : locale === 'ar'
-                  ? 'حساب المعلم: غير متصل'
-                  : 'Teacher Account: Offline'}
-            </span>
-            {scheduledTeaching.length > 0 && (
-              <span className="inline-flex items-center gap-1 text-emerald-900">
-                <BellRing aria-hidden="true" className="h-3.5 w-3.5 text-emerald-800" />
-                {locale === 'ar'
-                  ? `لديك ${scheduledTeaching.length} جلسة تدريس قادمة في حساب المعلم`
-                  : `You have ${scheduledTeaching.length} upcoming teaching session(s)`}
-              </span>
-            )}
-          </div>
-          <Link
-            href="/teacher"
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-emerald-800/30 bg-white px-3.5 py-1.5 text-xs font-bold text-emerald-900 transition hover:bg-emerald-800 hover:text-white"
+        {/* 5) Upcoming Scheduled Teaching Sessions Notice — Distinct Cobalt Blue Palette */}
+        {showUpcomingSummary && upcomingSummaryId && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-sky-300 bg-gradient-to-l from-blue-700 via-indigo-700 to-blue-800 px-5 py-3 text-white shadow-md"
           >
-            <Radio aria-hidden="true" className="h-3.5 w-3.5" />
-            {locale === 'ar' ? 'الانتقال إلى صفحة المعلم' : 'Go to Teacher Hub'}
-          </Link>
-        </div>
-      )}
+            <div className="flex items-center gap-2.5 text-xs font-bold">
+              <BellRing aria-hidden="true" className="h-4 w-4 shrink-0 text-sky-200" />
+              <span>
+                {locale === 'ar'
+                  ? `تنبيه من حساب المعلم: لديك ${laterScheduled.length} جلسة تدريس قادمة في جدولك`
+                  : `Teacher Alert: You have ${laterScheduled.length} upcoming teaching session(s) in your schedule`}
+                {laterScheduled[0]?.scheduledAt && (
+                  <span className="ms-1.5 font-normal text-sky-100">
+                    ({locale === 'ar' ? 'أقربها: ' : 'Next: '}
+                    {new Date(laterScheduled[0].scheduledAt).toLocaleString(
+                      locale === 'ar' ? 'ar-SA' : 'en-US',
+                      { dateStyle: 'medium', timeStyle: 'short' },
+                    )}
+                    )
+                  </span>
+                )}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Link
+                href="/schedule"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-xs font-extrabold text-blue-800 shadow-sm hover:bg-sky-50"
+              >
+                <CalendarDays aria-hidden="true" className="h-3.5 w-3.5" />
+                {locale === 'ar' ? 'عرض الجدول' : 'View Schedule'}
+              </Link>
+              <button
+                type="button"
+                onClick={() => dismissAlert(upcomingSummaryId)}
+                aria-label={locale === 'ar' ? 'إخفاء هذا التنبيه' : 'Dismiss this alert'}
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-white/35 bg-black/15 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-black/30"
+              >
+                <X aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>{dismissLabel}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

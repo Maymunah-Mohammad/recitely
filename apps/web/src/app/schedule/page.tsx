@@ -324,7 +324,7 @@ export default function SchedulePage() {
             className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-800 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-900"
           >
             <GraduationCap aria-hidden="true" className="h-4 w-4" />
-            {locale === 'ar' ? 'إدارة أوقات التوفّر' : 'Manage Availability'}
+            {t(locale, 'teacherHub')}
           </Link>
         ) : (
           <Link
@@ -336,6 +336,108 @@ export default function SchedulePage() {
           </Link>
         )}
       </div>
+
+      {/* Upcoming Teaching Sessions (moved from Teacher Settings into Teacher's Schedule) */}
+      {user?.role === 'TEACHER' && (() => {
+        const upcomingTeaching = sessions
+          .filter(
+            (s) =>
+              s.teacherId === user.id &&
+              (s.status === 'ACTIVE' || s.status === 'SCHEDULED'),
+          )
+          .sort((a, b) => {
+            if (a.status === 'ACTIVE' && b.status !== 'ACTIVE') return -1;
+            if (b.status === 'ACTIVE' && a.status !== 'ACTIVE') return 1;
+            return getSessionDate(a).getTime() - getSessionDate(b).getTime();
+          });
+        return (
+          <section
+            aria-label={t(locale, 'upcomingSessions')}
+            className="mt-6 rounded-3xl border border-parchment-300 bg-white p-5 shadow-sm sm:p-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-base font-bold text-emerald-950">
+                <Clock aria-hidden="true" className="h-4 w-4 text-emerald-800" />
+                {t(locale, 'upcomingSessions')}
+              </h2>
+              <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-900">
+                {formatSessionCountText(upcomingTeaching.length)}
+              </span>
+            </div>
+
+            {upcomingTeaching.length === 0 ? (
+              <p className="mt-3 text-sm text-stone-500">
+                {locale === 'ar' ? 'لا توجد حجوزات قادمة حالياً.' : 'No upcoming sessions.'}
+              </p>
+            ) : (
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                {upcomingTeaching.map((s) => {
+                  const surah = getSurahMeta(s.surahNumber);
+                  const access = getSessionAccessState(s, nowMs);
+                  const isLockedEarly =
+                    s.status === 'SCHEDULED' && !access.canJoin && access.reason === 'TOO_EARLY';
+                  return (
+                    <div
+                      key={s.id}
+                      className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 ${
+                        s.status === 'ACTIVE'
+                          ? 'border-emerald-700 bg-emerald-50/70'
+                          : 'border-parchment-200 bg-parchment-50'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-bold text-emerald-950">{s.student?.name}</p>
+                          {s.status === 'ACTIVE' && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-800 px-2 py-0.5 text-[10px] font-bold text-white">
+                              {locale === 'ar' ? 'جلسة حالية' : 'Live Now'}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-xs text-stone-600">
+                          {locale === 'ar' ? `سورة ${surah.nameAr}` : `Surah ${surah.nameEn}`} •{' '}
+                          {s.scheduledAt
+                            ? new Date(s.scheduledAt).toLocaleString(
+                                locale === 'ar' ? 'ar-SA' : 'en-US',
+                                { dateStyle: 'medium', timeStyle: 'short' },
+                              )
+                            : locale === 'ar'
+                              ? 'جلسة مباشرة'
+                              : 'Instant session'}
+                        </p>
+                      </div>
+                      {isLockedEarly ? (
+                        <button
+                          type="button"
+                          disabled
+                          aria-label={
+                            locale === 'ar'
+                              ? `الغرفة مع ${s.student?.name} تفتح وقت الجلسة — متبقي ${formatMinutesRemaining(access.minutesUntilOpen, 'ar')}`
+                              : `Room with ${s.student?.name} opens at lesson time — in ${formatMinutesRemaining(access.minutesUntilOpen, 'en')}`
+                          }
+                          className="inline-flex min-h-[44px] cursor-not-allowed items-center gap-1.5 rounded-xl border border-parchment-300 bg-parchment-200 px-3.5 py-2 text-xs font-bold text-stone-700"
+                        >
+                          <Lock aria-hidden="true" className="h-3.5 w-3.5" />
+                          {locale === 'ar'
+                            ? `تفتح وقت الجلسة • متبقي ${formatMinutesRemaining(access.minutesUntilOpen, 'ar')}`
+                            : `Opens at lesson time • in ${formatMinutesRemaining(access.minutesUntilOpen, 'en')}`}
+                        </button>
+                      ) : (
+                        <Link
+                          href={`/session/${s.id}`}
+                          className="inline-flex min-h-[44px] items-center rounded-xl bg-emerald-800 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-900"
+                        >
+                          {t(locale, 'joinRoom')}
+                        </Link>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
       {/* Color Legend & Role Filter Bar */}
       <section

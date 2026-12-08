@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  Calendar,
   CheckCircle2,
   Clock,
   Gift,
@@ -22,10 +21,8 @@ import {
   BOOKING_NOTICE_UNITS,
   DAYS_OF_WEEK,
   formatBookingNotice,
-  formatMinutesRemaining,
   formatMoney,
   getLanguageLabel,
-  getSessionAccessState,
   getSurahMeta,
   LANGUAGES_LIST,
   t,
@@ -62,12 +59,6 @@ export default function TeacherHubPage() {
   const [bookingNoticeUnit, setBookingNoticeUnit] = useState<BookingNoticeUnit>('HOURS');
   const [savingBookingRule, setSavingBookingRule] = useState(false);
   const [savedBookingRule, setSavedBookingRule] = useState(false);
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
-
-  useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
 
   const loadData = useCallback(async () => {
     if (!user || user.role !== 'TEACHER') return;
@@ -362,7 +353,6 @@ export default function TeacherHubPage() {
   const ringingCalls = sessions.filter((s) => s.status === 'RINGING');
   const activeSessions = sessions.filter((s) => s.status === 'ACTIVE');
   const isInActiveSession = activeSessions.length > 0 || ringingCalls.length > 0;
-  const upcoming = sessions.filter((s) => s.status === 'SCHEDULED' || s.status === 'ACTIVE');
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
@@ -849,87 +839,8 @@ export default function TeacherHubPage() {
           )}
         </form>
 
-        {/* Upcoming Bookings */}
-        <div className="rounded-3xl border border-parchment-300 bg-white p-6 shadow-sm lg:col-span-6">
-          <h2 className="flex items-center gap-2 text-base font-bold text-emerald-950">
-            <Calendar className="h-4 w-4 text-emerald-800" />
-            {t(locale, 'upcomingSessions')}
-          </h2>
-
-          {upcoming.length === 0 ? (
-            <p className="mt-4 text-sm text-stone-500">
-              {locale === 'ar' ? 'لا توجد حجوزات قادمة حالياً.' : 'No upcoming sessions.'}
-            </p>
-          ) : (
-            <div className="mt-4 space-y-3">
-              {upcoming.map((s) => {
-                const surah = getSurahMeta(s.surahNumber);
-                const access = getSessionAccessState(s, nowMs);
-                const isLockedEarly =
-                  s.status === 'SCHEDULED' && !access.canJoin && access.reason === 'TOO_EARLY';
-                return (
-                  <div
-                    key={s.id}
-                    className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 ${
-                      s.status === 'ACTIVE'
-                        ? 'border-emerald-700 bg-emerald-50/70'
-                        : 'border-parchment-200 bg-parchment-50'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-bold text-emerald-950">{s.student?.name}</p>
-                        {s.status === 'ACTIVE' && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-800 px-2 py-0.5 text-[10px] font-bold text-white">
-                            {locale === 'ar' ? 'جلسة حالية' : 'Live Now'}
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-0.5 text-xs text-stone-600">
-                        {locale === 'ar' ? `سورة ${surah.nameAr}` : `Surah ${surah.nameEn}`} •{' '}
-                        {s.scheduledAt
-                          ? new Date(s.scheduledAt).toLocaleString(
-                              locale === 'ar' ? 'ar-SA' : 'en-US',
-                              { dateStyle: 'medium', timeStyle: 'short' },
-                            )
-                          : locale === 'ar'
-                            ? 'جلسة مباشرة'
-                            : 'Instant session'}
-                      </p>
-                    </div>
-                    {isLockedEarly ? (
-                      <button
-                        type="button"
-                        disabled
-                        aria-label={
-                          locale === 'ar'
-                            ? `الغرفة مع ${s.student?.name} تفتح وقت الجلسة — متبقي ${formatMinutesRemaining(access.minutesUntilOpen, 'ar')}`
-                            : `Room with ${s.student?.name} opens at lesson time — in ${formatMinutesRemaining(access.minutesUntilOpen, 'en')}`
-                        }
-                        className="inline-flex min-h-[44px] cursor-not-allowed items-center gap-1.5 rounded-xl border border-parchment-300 bg-parchment-200 px-3.5 py-2 text-xs font-bold text-stone-700"
-                      >
-                        <Lock aria-hidden="true" className="h-3.5 w-3.5" />
-                        {locale === 'ar'
-                          ? `تفتح وقت الجلسة • متبقي ${formatMinutesRemaining(access.minutesUntilOpen, 'ar')}`
-                          : `Opens at lesson time • in ${formatMinutesRemaining(access.minutesUntilOpen, 'en')}`}
-                      </button>
-                    ) : (
-                      <Link
-                        href={`/session/${s.id}`}
-                        className="inline-flex min-h-[44px] items-center rounded-xl bg-emerald-800 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-900"
-                      >
-                        {t(locale, 'joinRoom')}
-                      </Link>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
         {/* Availability Manager — All 7 Days with Enable / Disable switches */}
-        <div className="rounded-3xl border border-parchment-300 bg-white p-6 shadow-sm lg:col-span-6">
+        <div className="rounded-3xl border border-parchment-300 bg-white p-6 shadow-sm lg:col-span-12">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-bold text-emerald-950">
