@@ -162,33 +162,33 @@ export function StudentBillingPanel({
 
         {user ? (
           <div
-            className={`flex items-center gap-3 rounded-2xl border px-5 py-3.5 text-white shadow-sm ${
+            className={`flex items-center gap-3 rounded-2xl border px-5 py-3.5 shadow-sm ${
               isGold
-                ? 'border-gold-400/70 bg-gradient-to-l from-[#7A540E] to-[#9A6E14]'
-                : 'border-emerald-800/20 bg-emerald-950'
+                ? 'border-gold-400/80 bg-[#FBF6EA] text-[#7A540E]'
+                : 'border-emerald-800/20 bg-emerald-950 text-white'
             }`}
           >
             <div>
-              <p className={`text-[11px] font-semibold ${isGold ? 'text-amber-100' : 'text-emerald-200'}`}>
+              <p className={`text-[11px] font-semibold ${isGold ? 'text-[#8A6D3B]' : 'text-emerald-200'}`}>
                 {locale === 'ar' ? 'رصيدك الحالي' : 'Current Balance'}
               </p>
-              <p className={`text-2xl font-extrabold ${isGold ? 'text-amber-200' : 'text-gold-300'}`}>
+              <p className={`text-2xl font-extrabold ${isGold ? 'text-[#A37414]' : 'text-gold-300'}`}>
                 {wallet?.minuteBalance ?? user.minuteBalance ?? 0}{' '}
-                <span className="text-xs font-bold text-white">
+                <span className={`text-xs font-bold ${isGold ? 'text-[#7A540E]' : 'text-white'}`}>
                   {locale === 'ar' ? 'دقيقة' : 'min'}
                 </span>
               </p>
             </div>
-            <div className="h-9 w-px bg-white/20" />
+            <div className={`h-9 w-px ${isGold ? 'bg-gold-400/40' : 'bg-white/20'}`} />
             <div className="text-xs">
-              <p className={`inline-flex items-center gap-1 font-bold ${isGold ? 'text-amber-100' : 'text-emerald-200'}`}>
-                <Gift aria-hidden="true" className={`h-3.5 w-3.5 ${isGold ? 'text-amber-200' : 'text-gold-300'}`} />
+              <p className={`inline-flex items-center gap-1 font-bold ${isGold ? 'text-[#7A540E]' : 'text-emerald-200'}`}>
+                <Gift aria-hidden="true" className={`h-3.5 w-3.5 ${isGold ? 'text-[#B2831D]' : 'text-gold-300'}`} />
                 {locale === 'ar'
                   ? `تجارب مجانية: ${wallet?.freeTrialsRemaining ?? user.freeTrialsRemaining ?? 0}/2`
                   : `Free trials: ${wallet?.freeTrialsRemaining ?? user.freeTrialsRemaining ?? 0}/2`}
               </p>
               {wallet?.activePlanCode && (
-                <p className="mt-0.5 text-[11px] text-white/80">
+                <p className={`mt-0.5 text-[11px] ${isGold ? 'text-[#8A6112]' : 'text-white/80'}`}>
                   {locale === 'ar' ? 'باقة نشطة ✓' : 'Active Plan ✓'}
                 </p>
               )}
@@ -308,10 +308,10 @@ export function StudentBillingPanel({
                   className={`mt-6 min-h-[46px] w-full rounded-xl px-4 py-2.5 text-sm font-bold transition disabled:opacity-50 ${
                     isPopular
                       ? isGold
-                        ? 'bg-[#9A6E14] text-white hover:bg-[#7A540E]'
+                        ? 'border-2 border-[#C89B3C] bg-[#F5E8C8] text-[#7A540E] hover:bg-[#EFE0BA]'
                         : 'bg-emerald-800 text-white hover:bg-emerald-900'
                       : isGold
-                        ? 'border border-[#9A6E14] bg-white text-[#7A540E] hover:bg-[#9A6E14] hover:text-white'
+                        ? 'border border-[#C89B3C] bg-white text-[#8A6112] hover:bg-[#FBF6EA]'
                         : 'border border-emerald-800 bg-white text-emerald-900 hover:bg-emerald-800 hover:text-white'
                   }`}
                 >
@@ -369,7 +369,7 @@ export function StudentBillingPanel({
                   onClick={() => handleCheckout(plan)}
                   className={`mt-4 min-h-[44px] w-full rounded-xl border px-4 py-2 text-xs font-extrabold transition disabled:opacity-50 ${
                     isGold
-                      ? 'border-gold-400/70 bg-gold-50 text-[#6B4A0C] hover:bg-[#9A6E14] hover:text-white'
+                      ? 'border-[#C89B3C] bg-[#FBF6EA] text-[#7A540E] hover:bg-[#F5E8C8]'
                       : 'border-parchment-300 bg-parchment-100 text-emerald-950 hover:bg-emerald-800 hover:text-white'
                   }`}
                 >

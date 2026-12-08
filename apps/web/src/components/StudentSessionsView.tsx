@@ -66,10 +66,10 @@ export function StudentSessionsView({
   const isTeacherMode = mode === 'TEACHER';
   const isGold = accent === 'gold';
   const primaryBtnCls = isGold
-    ? 'bg-[#9A6E14] text-white hover:bg-[#7A540E]'
+    ? 'border border-[#C89B3C] bg-[#F5E8C8] text-[#7A540E] hover:bg-[#EFE0BA]'
     : 'bg-emerald-800 text-white hover:bg-emerald-900';
   const activeCardBorderCls = isGold
-    ? 'border-[#B2831D] bg-white ring-1 ring-[#B2831D]/20'
+    ? 'border-[#C89B3C] bg-[#FBF6EA] ring-1 ring-gold-400/30'
     : 'border-emerald-800 bg-white ring-1 ring-emerald-800/15';
   const cardBorderCls = isGold ? 'border-gold-400/50 bg-white' : 'border-parchment-300 bg-white';
 
@@ -554,7 +554,7 @@ export function StudentSessionsView({
                       className={`min-h-[40px] rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                         selected
                           ? isGold
-                            ? 'bg-[#9A6E14] text-white shadow-sm'
+                            ? 'border border-[#C89B3C] bg-[#F5E8C8] text-[#7A540E] shadow-sm'
                             : 'bg-emerald-800 text-white shadow-sm'
                           : 'border border-parchment-300 bg-parchment-50 text-emerald-950 hover:bg-parchment-200'
                       }`}
@@ -633,10 +633,10 @@ export function StudentSessionsView({
                     className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-5 py-2 text-xs font-bold transition sm:flex-initial ${
                       sessionsTab === 'upcoming'
                         ? isGold
-                          ? 'bg-[#9A6E14] text-white shadow-sm'
+                          ? 'border border-[#C89B3C] bg-[#F5E8C8] text-[#7A540E] shadow-sm'
                           : 'bg-emerald-800 text-white shadow-sm'
                         : isGold
-                          ? 'text-[#5F410A] hover:bg-white/80'
+                          ? 'text-[#8A6D3B] hover:bg-white/80'
                           : 'text-emerald-950 hover:bg-white/70'
                     }`}
                   >
@@ -645,7 +645,9 @@ export function StudentSessionsView({
                     <span
                       className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
                         sessionsTab === 'upcoming'
-                          ? 'bg-white/20 text-white'
+                          ? isGold
+                            ? 'bg-white text-[#8A6112]'
+                            : 'bg-white/20 text-white'
                           : 'bg-parchment-300/80 text-emerald-950'
                       }`}
                     >
@@ -663,10 +665,10 @@ export function StudentSessionsView({
                     className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-5 py-2 text-xs font-bold transition sm:flex-initial ${
                       sessionsTab === 'past'
                         ? isGold
-                          ? 'bg-[#9A6E14] text-white shadow-sm'
+                          ? 'border border-[#C89B3C] bg-[#F5E8C8] text-[#7A540E] shadow-sm'
                           : 'bg-emerald-800 text-white shadow-sm'
                         : isGold
-                          ? 'text-[#5F410A] hover:bg-white/80'
+                          ? 'text-[#8A6D3B] hover:bg-white/80'
                           : 'text-emerald-950 hover:bg-white/70'
                     }`}
                   >
