@@ -101,6 +101,7 @@ function StudentPortalInner() {
     if (typeof window !== 'undefined') {
       const url = tab === 'sessions' ? '/student' : `/student?tab=${tab}`;
       window.history.replaceState({}, '', url);
+      window.dispatchEvent(new Event('recitely:tabchange'));
     }
   };
 

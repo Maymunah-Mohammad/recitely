@@ -3,6 +3,7 @@ import Link from 'next/link';
 import './globals.css';
 import { AppProvider } from '@/lib/context';
 import { Navbar } from '@/components/Navbar';
+import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { IncomingCallBanner } from '@/components/IncomingCallBanner';
 import { TeacherAlertsBanner } from '@/components/TeacherAlertsBanner';
 import { PaymentLogos } from '@/components/PaymentLogos';
@@ -45,6 +46,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             تخطي إلى المحتوى الرئيسي / Skip to main content
           </a>
           <Navbar />
+          <Breadcrumbs />
           <TeacherAlertsBanner />
           <main id="main-content" tabIndex={-1} className="focus:outline-none">
             {children}
