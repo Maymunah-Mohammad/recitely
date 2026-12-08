@@ -7,6 +7,7 @@ import { teachersRouter } from './routes/teachers';
 import { sessionsRouter } from './routes/sessions';
 import { adminRouter } from './routes/admin';
 import { billingRouter } from './routes/billing';
+import { supportRouter } from './routes/support';
 import { initRealtime } from './realtime';
 import { startReminderScheduler } from './reminders';
 import { getStorageStatus } from './storage';
@@ -42,6 +43,7 @@ app.use('/api/auth', authRouter);
 app.use('/api/teachers', teachersRouter);
 app.use('/api/sessions', sessionsRouter);
 app.use('/api/billing', billingRouter);
+app.use('/api/support', supportRouter);
 app.use('/api/admin', adminRouter);
 
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

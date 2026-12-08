@@ -41,6 +41,7 @@ model User {
   minuteLedger        MinuteLedgerEntry[]
   teacherEarnings     TeacherEarning[]
   passwordResetTokens PasswordResetToken[]
+  supportTickets      SupportTicket[]
 }
 
 model TeacherProfile {
@@ -242,4 +243,21 @@ model PasswordResetToken {
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime  @default(now())
+}
+
+model SupportTicket {
+  id         String    @id @default(cuid())
+  userId     String?
+  user       User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name       String
+  email      String
+  role       String    @default("VISITOR") // STUDENT | TEACHER | ADMIN | VISITOR
+  category   String    @default("GENERAL") // BOOKING | BILLING | PAYOUT | TECHNICAL | TEACHER_APPLY | GENERAL
+  subject    String
+  message    String
+  status     String    @default("OPEN") // OPEN | IN_PROGRESS | RESOLVED
+  adminReply String?
+  repliedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 }

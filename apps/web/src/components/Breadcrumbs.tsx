@@ -91,6 +91,8 @@ function BreadcrumbsInner() {
     });
   } else if (pathname === '/billing') {
     crumbs.push({ label: isAr ? 'الباقات والرصيد' : 'Plans & Wallet' });
+  } else if (pathname === '/support') {
+    crumbs.push({ label: isAr ? 'المساعدة والدعم وخدمة العملاء' : 'Help & Customer Support' });
   } else if (pathname.startsWith('/session/')) {
     crumbs.push({ label: t(locale, 'mySessions'), href: '/dashboard' });
     crumbs.push({ label: isAr ? 'غرفة التسميع المباشرة' : 'Live Recitation Room' });

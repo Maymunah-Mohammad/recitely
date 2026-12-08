@@ -20,6 +20,9 @@ import type {
   SessionType,
   StudentTajweedMapDTO,
   StudentWalletDTO,
+  SupportCategory,
+  SupportTicketDTO,
+  SupportTicketStatus,
   TeacherCardDTO,
   TeacherEarningsSummaryDTO,
   TeacherFilterParams,
@@ -378,6 +381,35 @@ export function createRecitlyClient(config: RecitlyClientConfig) {
       return request<{ minuteBalance: number }>(`/api/admin/users/${userId}/grant-minutes`, {
         method: 'POST',
         body: JSON.stringify({ minutes, note }),
+      });
+    },
+
+    // Support & Customer Service
+    createSupportTicket(payload: {
+      name: string;
+      email: string;
+      category: SupportCategory;
+      subject: string;
+      message: string;
+    }) {
+      return request<{ ticket: SupportTicketDTO }>('/api/support/tickets', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    listMySupportTickets() {
+      return request<{ tickets: SupportTicketDTO[] }>('/api/support/my-tickets');
+    },
+    adminListSupportTickets() {
+      return request<{ tickets: SupportTicketDTO[] }>('/api/support/admin/tickets');
+    },
+    adminReplySupportTicket(
+      ticketId: string,
+      payload: { status: SupportTicketStatus; adminReply?: string },
+    ) {
+      return request<{ ticket: SupportTicketDTO }>(`/api/support/admin/tickets/${ticketId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
       });
     },
   };

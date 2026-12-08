@@ -572,6 +572,32 @@ export interface TeacherEarningsSummaryDTO {
   earnings: TeacherEarningItemDTO[];
 }
 
+export type SupportCategory =
+  | 'BOOKING'
+  | 'BILLING'
+  | 'PAYOUT'
+  | 'TECHNICAL'
+  | 'TEACHER_APPLY'
+  | 'GENERAL';
+
+export type SupportTicketStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
+
+export interface SupportTicketDTO {
+  id: string;
+  userId: string | null;
+  name: string;
+  email: string;
+  role: 'STUDENT' | 'TEACHER' | 'ADMIN' | 'VISITOR';
+  category: SupportCategory;
+  subject: string;
+  message: string;
+  status: SupportTicketStatus;
+  adminReply: string | null;
+  repliedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface MediaTokenResponseDTO {
   provider: 'livekit' | 'webrtc-p2p';
   url?: string;

@@ -6,6 +6,7 @@ import { Navbar } from '@/components/Navbar';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { IncomingCallBanner } from '@/components/IncomingCallBanner';
 import { TeacherAlertsBanner } from '@/components/TeacherAlertsBanner';
+import { SupportFloatingWidget } from '@/components/SupportFloatingWidget';
 import { PaymentLogos } from '@/components/PaymentLogos';
 import { BrandName } from '@/components/BrandName';
 
@@ -79,6 +80,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   الباقات ورصيد الدقائق
                 </Link>
                 <span aria-hidden="true" className="text-stone-300">•</span>
+                <Link href="/support" className="hover:underline">
+                  المساعدة والدعم وخدمة العملاء
+                </Link>
+                <span aria-hidden="true" className="text-stone-300">•</span>
                 <Link href="/legal/terms" className="hover:underline">
                   الشروط والأحكام
                 </Link>
@@ -97,6 +102,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </div>
           </footer>
           <IncomingCallBanner />
+          <SupportFloatingWidget />
         </AppProvider>
       </body>
     </html>

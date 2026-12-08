@@ -10,6 +10,7 @@ import {
   ChevronDown,
   Globe,
   GraduationCap,
+  Headphones,
   Home,
   LogOut,
   Menu,
@@ -418,6 +419,20 @@ export function Navbar() {
                           {t(locale, 'adminHub')}
                         </Link>
                       )}
+
+                      <Link
+                        role="menuitem"
+                        href="/support"
+                        onClick={() => setUserMenuOpen(false)}
+                        className={`flex min-h-[42px] items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                          isActive('/support')
+                            ? 'bg-emerald-800 text-white'
+                            : 'text-emerald-950 hover:bg-parchment-100'
+                        }`}
+                      >
+                        <Headphones aria-hidden="true" className="h-4 w-4" />
+                        {locale === 'ar' ? 'المساعدة والدعم' : 'Help & Support'}
+                      </Link>
                     </div>
 
                     <div className="border-t border-parchment-200 pt-1">
@@ -683,6 +698,18 @@ export function Navbar() {
                     </span>
                   </Link>
                 )}
+
+                <Link
+                  href="/support"
+                  aria-current={isActive('/support') ? 'page' : undefined}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={drawerLinkClass('/support')}
+                >
+                  <span className="flex items-center gap-3">
+                    <Headphones aria-hidden="true" className="h-4 w-4" />
+                    {locale === 'ar' ? 'المساعدة والدعم' : 'Help & Support'}
+                  </span>
+                </Link>
               </nav>
             </div>
 

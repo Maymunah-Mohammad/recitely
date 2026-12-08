@@ -36,17 +36,21 @@ import {
   getReportReasonLabel,
   getReportStatusMeta,
   getStudentActivityMeta,
+  getSupportCategoryMeta,
+  getSupportStatusMeta,
   getSurahMeta,
   t,
   type AdminOverviewDTO,
   type AdminSessionAuditDTO,
   type ReportStatus,
   type SessionStatus,
+  type SupportTicketDTO,
+  type SupportTicketStatus,
 } from '@recitly/shared';
 import { useApp } from '@/lib/context';
 import { BrandName } from '@/components/BrandName';
 
-type AdminTab = 'quality' | 'billing' | 'teachers' | 'students' | 'sessions' | 'languages';
+type AdminTab = 'quality' | 'billing' | 'support' | 'teachers' | 'students' | 'sessions' | 'languages';
 
 export default function AdminDashboardPage() {
   const { locale, user, loadingAuth, api, announce } = useApp();
@@ -59,6 +63,8 @@ export default function AdminDashboardPage() {
   >('ALL');
   const [expandedStudentReportsId, setExpandedStudentReportsId] = useState<string | null>(null);
   const [reportNotesDraft, setReportNotesDraft] = useState<Record<string, string>>({});
+  const [supportTickets, setSupportTickets] = useState<SupportTicketDTO[]>([]);
+  const [ticketReplyDraft, setTicketReplyDraft] = useState<Record<string, string>>({});
   const [search, setSearch] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -72,8 +78,12 @@ export default function AdminDashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await api.getAdminOverview();
+      const [data, ticketsRes] = await Promise.all([
+        api.getAdminOverview(),
+        api.adminListSupportTickets().catch(() => ({ tickets: [] })),
+      ]);
       setOverview(data);
+      setSupportTickets(ticketsRes.tickets);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load admin overview');
     } finally {
@@ -457,6 +467,7 @@ export default function AdminDashboardPage() {
             [
               { id: 'quality', ar: 'ضبط الجودة', en: 'Quality QA' },
               { id: 'billing', ar: 'المالية والمستحقات', en: 'Billing & Payouts' },
+              { id: 'support', ar: 'الدعم والتذاكر', en: 'Support Inbox' },
               { id: 'teachers', ar: 'المعلمون', en: 'Teachers' },
               { id: 'students', ar: 'الطلاب', en: 'Students' },
               { id: 'sessions', ar: 'الجلسات', en: 'Sessions' },
@@ -481,6 +492,12 @@ export default function AdminDashboardPage() {
                   {overview.quality.openReportsCount}
                 </span>
               )}
+              {tab.id === 'support' &&
+                supportTickets.filter((tk) => tk.status !== 'RESOLVED').length > 0 && (
+                  <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                    {supportTickets.filter((tk) => tk.status !== 'RESOLVED').length}
+                  </span>
+                )}
             </button>
           ))}
         </div>
@@ -515,6 +532,135 @@ export default function AdminDashboardPage() {
         </div>
       ) : overview ? (
         <div className="mt-5">
+          {/* SUPPORT INBOX TAB */}
+          {activeTab === 'support' && (
+            <div className="rounded-3xl border border-parchment-300 bg-white p-5 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-extrabold text-emerald-950">
+                    {locale === 'ar'
+                      ? 'صندوق تذاكر خدمة العملاء والدعم'
+                      : 'Customer Service Support Tickets'}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-stone-600">
+                    {locale === 'ar'
+                      ? 'استعرض رسائل الطلاب والمعلمين والزوار وردّ عليها مباشرة ليظهر الرد في صفحة الدعم.'
+                      : 'Review messages from students, teachers, and visitors and send direct replies.'}
+                  </p>
+                </div>
+                <span className="rounded-full bg-parchment-100 px-3 py-1 text-xs font-bold text-emerald-950">
+                  {supportTickets.length} {locale === 'ar' ? 'تذكرة' : 'tickets'}
+                </span>
+              </div>
+
+              {supportTickets.length === 0 ? (
+                <p className="mt-5 rounded-2xl bg-parchment-50 p-6 text-center text-xs text-stone-500">
+                  {locale === 'ar' ? 'لا توجد تذاكر دعم حالياً.' : 'No support tickets yet.'}
+                </p>
+              ) : (
+                <div className="mt-4 space-y-3">
+                  {supportTickets.map((tk) => {
+                    const catMeta = getSupportCategoryMeta(tk.category);
+                    const statusMeta = getSupportStatusMeta(tk.status);
+                    const draftVal = ticketReplyDraft[tk.id] ?? tk.adminReply ?? '';
+                    const handleReply = async (nextStatus: SupportTicketStatus) => {
+                      setBusyId(tk.id);
+                      try {
+                        await api.adminReplySupportTicket(tk.id, {
+                          status: nextStatus,
+                          adminReply: draftVal.trim(),
+                        });
+                        announce(
+                          locale === 'ar' ? 'تم تحديث التذكرة وإرسال الرد' : 'Ticket updated',
+                          'polite',
+                        );
+                        await loadOverview();
+                      } finally {
+                        setBusyId(null);
+                      }
+                    };
+                    return (
+                      <div
+                        key={tk.id}
+                        className="rounded-2xl border border-parchment-300 bg-parchment-50/60 p-4"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono text-[11px] font-bold text-stone-500">
+                                #{tk.id.slice(-6).toUpperCase()}
+                              </span>
+                              <span className="text-sm font-extrabold text-emerald-950">
+                                {tk.subject}
+                              </span>
+                              <span className="rounded-full border border-parchment-300 bg-white px-2.5 py-0.5 text-[10px] font-bold text-emerald-900">
+                                {catMeta[locale]}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-[11px] text-stone-600">
+                              {tk.name} ({tk.email}) • {tk.role} •{' '}
+                              {new Date(tk.createdAt).toLocaleString(
+                                locale === 'ar' ? 'ar-SA' : 'en-US',
+                                { dateStyle: 'medium', timeStyle: 'short' },
+                              )}
+                            </p>
+                          </div>
+                          <span
+                            className="rounded-full px-2.5 py-0.5 text-[10px] font-extrabold"
+                            style={{ backgroundColor: statusMeta.bg, color: statusMeta.color }}
+                          >
+                            {statusMeta[locale]}
+                          </span>
+                        </div>
+
+                        <p className="mt-2.5 rounded-xl bg-white p-3 text-xs leading-relaxed text-stone-800 border border-parchment-200">
+                          {tk.message}
+                        </p>
+
+                        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+                          <textarea
+                            rows={2}
+                            value={draftVal}
+                            onChange={(e) =>
+                              setTicketReplyDraft((prev) => ({
+                                ...prev,
+                                [tk.id]: e.target.value,
+                              }))
+                            }
+                            placeholder={
+                              locale === 'ar'
+                                ? 'اكتب رد خدمة العملاء هنا...'
+                                : 'Write customer service reply...'
+                            }
+                            className="flex-1 rounded-xl border border-parchment-300 bg-white p-2.5 text-xs text-emerald-950 focus:border-emerald-700"
+                          />
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busyId === tk.id}
+                              onClick={() => handleReply('IN_PROGRESS')}
+                              className="min-h-[38px] rounded-xl border border-amber-400 bg-amber-50 px-3 py-1.5 text-[11px] font-bold text-amber-950 hover:bg-amber-100 disabled:opacity-50"
+                            >
+                              {locale === 'ar' ? 'قيد المعالجة' : 'In Progress'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId === tk.id}
+                              onClick={() => handleReply('RESOLVED')}
+                              className="min-h-[38px] rounded-xl bg-emerald-800 px-3.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-900 disabled:opacity-50"
+                            >
+                              {locale === 'ar' ? 'إرسال الرد وإغلاق' : 'Reply & Resolve'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* BILLING & TEACHER PAYOUTS TAB */}
           {activeTab === 'billing' && overview.billing && (
             <div className="space-y-6">

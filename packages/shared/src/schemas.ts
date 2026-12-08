@@ -340,3 +340,27 @@ export const updateSessionReportSchema = z.object({
   status: reportStatusEnum,
   adminNotes: z.string().max(1000).optional(),
 });
+
+export const supportCategoryEnum = z.enum([
+  'BOOKING',
+  'BILLING',
+  'PAYOUT',
+  'TECHNICAL',
+  'TEACHER_APPLY',
+  'GENERAL',
+]);
+
+export const supportTicketStatusEnum = z.enum(['OPEN', 'IN_PROGRESS', 'RESOLVED']);
+
+export const createSupportTicketSchema = z.object({
+  name: z.string().trim().min(2, 'الرجاء كتابة الاسم').max(100),
+  email: z.string().trim().email('الرجاء إدخال بريد إلكتروني صحيح'),
+  category: supportCategoryEnum.default('GENERAL'),
+  subject: z.string().trim().min(3, 'الرجاء كتابة عنوان مختصر').max(140),
+  message: z.string().trim().min(5, 'الرجاء كتابة تفاصيل رسالتك').max(2000),
+});
+
+export const replySupportTicketSchema = z.object({
+  status: supportTicketStatusEnum,
+  adminReply: z.string().trim().max(2000).optional(),
+});
